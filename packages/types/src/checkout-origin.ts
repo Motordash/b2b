@@ -14,16 +14,16 @@ async function requestOrigin(
   payload: Record<string, unknown>,
 ) {
   const origin = env.ERP_CHECKOUT_ORIGIN;
-  if (env.ENVIRONMENT !== 'development' || !env.ERP_CHECKOUT_TOKEN || !origin)
+  if (env.ENVIRONMENT !== 'development' || !origin)
     throw new Error('ERP checkout is unavailable');
   const url = new URL(origin);
   const local = url.protocol === 'http:' && url.hostname === '127.0.0.1';
   const remote = url.origin === 'https://b2b-erp-test.motordash.be';
   if (url.href !== url.origin + '/' || (!local && !remote))
     throw new Error('Invalid ERP checkout origin');
-  const headers: Record<string, string> = {
-    Authorization: 'Bearer ' + env.ERP_CHECKOUT_TOKEN, 'Content-Type': 'application/json',
-  };
+  const headers: Record<string, string> = {'Content-Type': 'application/json'};
+  if (local && !env.ERP_CHECKOUT_TOKEN) throw new Error('ERP checkout token missing');
+  if (env.ERP_CHECKOUT_TOKEN) headers.Authorization = 'Bearer ' + env.ERP_CHECKOUT_TOKEN;
   if (remote) {
     if (!env.ERPNEXT_ACCESS_CLIENT_ID || !env.ERPNEXT_ACCESS_CLIENT_SECRET)
       throw new Error('Missing ERP checkout access');

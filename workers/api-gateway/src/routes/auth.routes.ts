@@ -278,6 +278,10 @@ auth.post('/register', async (c) => {
       REFRESH_TOKEN_TTL
     );
 
+    if (c.env.ENVIRONMENT === 'development' && user.email === c.env.ERP_CHECKOUT_PILOT_EMAIL) {
+      return c.json({accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL, user: buildUserResponse(userWithStripe)});
+    }
+
     // Queue welcome email
     try {
       const emailMessage: EmailQueueMessage = {
