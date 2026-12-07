@@ -31,7 +31,7 @@ async function requestOrigin(
     headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
   }
   const response = await fetch(url.origin + '/checkout/' + action, {
-    method: 'POST', headers, body: JSON.stringify(payload), redirect: 'error',
+    method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
   if (response.status === 409) return null;

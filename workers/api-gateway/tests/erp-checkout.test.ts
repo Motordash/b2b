@@ -44,6 +44,13 @@ it('lets the buyer start a fresh attempt after a confirmed cancellation', async 
   expect((await response.json()).code).toBe('invoices/checkout-closed');
   expect(stubs.invoice).not.toHaveBeenCalled();
 });
+it('rejects ERP redirects without forwarding the credentials', async () => {
+  const fetch = vi.fn(async () => new Response(null,{status:302,headers:{Location:'https://elsewhere.invalid'}}));
+  vi.stubGlobal('fetch',fetch);
+  expect((await buy()).status).toBe(500);
+  expect(fetch).toHaveBeenCalledWith(env.ERP_CHECKOUT_ORIGIN+'/checkout/reserve', expect.objectContaining({redirect:'manual'}));
+  expect(stubs.invoice).not.toHaveBeenCalled();
+});
 it('waits for the matching ERP reservation before starting Stripe', async () => {
   const calls:string[] = [];
   vi.stubGlobal('fetch',vi.fn(async () => {calls.push('hold'); return Response.json({checkout_id:key})}));
