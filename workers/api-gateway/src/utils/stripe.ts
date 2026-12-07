@@ -274,3 +274,16 @@ export async function createInvoice(
     return null;
   }
 }
+
+
+export async function publishCheckoutInvoice(env: Env, invoice: string, checkout: string) {
+  const response = await callService<{checkout_id: string}, StripeServiceResponse<CreateInvoiceResponse>>(
+    env.STRIPE_SERVICE, env.SERVICE_SECRET, {
+      method: 'POST', path: '/invoices/' + encodeURIComponent(invoice) + '/checkout-publish',
+      body: {checkout_id: checkout},
+    }
+  );
+  if (!response.ok || !response.data.data?.hosted_invoice_url)
+    throw new Error('ERP checkout payment link pending');
+  return response.data.data;
+}

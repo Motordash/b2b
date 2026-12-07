@@ -11,6 +11,7 @@ import Stripe from 'stripe';
 
 export interface Env extends CheckoutOriginEnv {
   ERP_CHECKOUT_SWEEP_ENABLED?: string;
+  ERP_CHECKOUT_STRIPE_ACCOUNT?: string;
   ENVIRONMENT: 'development' | 'production';
   STRIPE_SECRET_KEY: string;
   STRIPE_API_VERSION: string;

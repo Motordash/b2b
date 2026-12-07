@@ -211,7 +211,7 @@ export const useOrderStore = defineStore('orders', () => {
       console.log(`📍 Creating invoice with locale: ${invoiceLocale}`);
 
       const fingerprint = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(
-        JSON.stringify([authStore.userProfile?.email, itemsWithMetadata, generalMetadata, shipping_cost_cents])
+        JSON.stringify([authStore.userProfile?.email, itemsWithMetadata, generalMetadata, shipping_cost_cents, invoiceLocale])
       ));
       const attemptKey = 'checkout:' + Array.from(new Uint8Array(fingerprint)).join('-');
       const checkoutId = sessionStorage.getItem(attemptKey) || crypto.randomUUID();
@@ -237,6 +237,9 @@ export const useOrderStore = defineStore('orders', () => {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
 
+        if (response.status === 410 && errorData.code === 'invoices/checkout-closed') {
+          sessionStorage.removeItem(attemptKey);
+        }
         // Handle specific error types from the API Gateway
         if (response.status === 401) {
           throw new Error('Authentication failed. Please log in again.');

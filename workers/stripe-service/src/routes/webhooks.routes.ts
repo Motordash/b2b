@@ -16,7 +16,7 @@
  * Implements idempotency to prevent duplicate event processing.
  */
 
-import { callCheckoutOrigin } from '@b2b/types';
+import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice } from '../services/checkout-settlement';
 import { Hono } from 'hono';
 import Stripe from 'stripe';
 import { createDb, eq } from '@b2b/db';
@@ -76,23 +76,12 @@ webhooks.post('/', async (c) => {
     const checkout = invoice.object === 'invoice' && invoice.metadata?.erp_checkout_id;
     if (checkout) {
       if (event.livemode || invoice.metadata?.source !== 'b2b_order') return c.json({ error: 'Unexpected ERP invoice' }, 400);
-      const paid = event.type === 'invoice.paid' && invoice.status === 'paid' && invoice.amount_remaining === 0;
-      const voided = event.type === 'invoice.voided' && invoice.status === 'void';
-      const deleted = event.type === 'invoice.deleted';
-      if (paid || voided || deleted) {
+      if (['invoice.paid', 'invoice.voided', 'invoice.deleted'].includes(event.type)) {
         try {
-          const accepted = await callCheckoutOrigin(c.env, paid ? 'paid' : 'void', {
-            checkout_id: checkout, invoice: invoice.id, customer: invoice.customer,
-          });
-          if (!accepted) throw new Error('ERP acknowledgement pending');
-          if (!deleted) {
-            const order = await getOrderByStripeInvoiceId(db, invoice.id);
-            if (!order) throw new Error('Gateway order pending');
-            await updateOrder(db, order.id, paid ? {
-              status: 'confirmed', stripe_status: 'paid',
-              paid_at: new Date((invoice.status_transitions.paid_at ?? event.created) * 1000).toISOString(),
-            } : { status: 'cancelled', stripe_status: 'void' });
-          }
+          const reference = checkoutInvoiceReference(invoice);
+          const stripe = await checkoutStripeClient(c.env);
+          const verified = event.type === 'invoice.deleted' ? null : await stripe.invoices.retrieve(reference.invoice);
+          await settleCheckoutInvoice(c.env, reference, verified);
         } catch {
           return c.json({ error: 'Retry ERP checkout synchronization' }, 503);
         }

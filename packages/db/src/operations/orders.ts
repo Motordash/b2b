@@ -32,6 +32,16 @@ export async function createOrder(db: DbClient, data: NewOrder): Promise<Order |
   return getOrderById(db, data.id);
 }
 
+export async function createCheckoutOrder(db: DbClient, order: NewOrder, items: NewOrderItem[]) {
+  if (!items.length) throw new Error('Checkout order requires invoice lines');
+  const rows = [];
+  // Keep each statement below D1's 100 bound parameters even for a full cart.
+  for (let start = 0; start < items.length; start += 4) {
+    rows.push(db.insert(order_items).values(items.slice(start, start + 4)));
+  }
+  await db.batch([db.insert(orders).values(order), ...rows]);
+}
+
 export async function updateOrder(
   db: DbClient,
   orderId: string,

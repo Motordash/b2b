@@ -6,6 +6,8 @@ export interface CheckoutOriginEnv {
   ERPNEXT_ACCESS_CLIENT_SECRET?: string;
 }
 
+export class CheckoutClosedError extends Error {}
+
 async function requestOrigin(
   env: CheckoutOriginEnv,
   action: string,
@@ -33,6 +35,7 @@ async function requestOrigin(
     signal: AbortSignal.timeout(15000),
   });
   if (response.status === 409) return null;
+  if (action === 'reserve' && response.status === 410) throw new CheckoutClosedError('Checkout is closed');
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
     throw new Error('ERP checkout unavailable');
   return await response.json() as Record<string, unknown>;

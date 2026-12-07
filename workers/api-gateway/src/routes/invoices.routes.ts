@@ -11,19 +11,20 @@
  * - Standalone products: Check D1 stock → Create invoice → Stripe payment webhook → Update D1 stock
  */
 
-import { callCheckoutOrigin } from '@b2b/types';
+import { callCheckoutOrigin, CheckoutClosedError } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
 import {
   createOrder,
+  createCheckoutOrder,
   createOrderItems,
   getOrdersWithItemsByUserId,
   getOrderWithItems,
   getInventoryByProductId,
 } from '@b2b/db/operations';
 import { requireStripeCustomerMiddleware } from '../middleware/auth';
-import { createInvoice } from '../utils/stripe';
+import { createInvoice, publishCheckoutInvoice } from '../utils/stripe';
 import { callService } from '../utils/service-calls';
 import { notifyInvoiceCreated } from '../services/notifications.service';
 
@@ -233,13 +234,24 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
         return c.json({ message: 'Missing checkout reference' }, 400);
       const previous = await getOrderWithItems(db, body.checkout_id);
       if (previous) {
-        if (previous.user_id !== user.userId || previous.stripe_status === 'void')
-          return c.json({ message: 'Checkout reference is closed' }, 409);
+        if (previous.user_id !== user.userId || !previous.stripe_invoice_id)
+          return c.json({ message: 'Checkout reference is unavailable' }, 409);
+        if (previous.status === 'cancelled') throw new CheckoutClosedError('Checkout is closed');
+        if (!previous.invoice_url) {
+          const invoice = await publishCheckoutInvoice(c.env, previous.stripe_invoice_id, previous.id);
+          return c.json({invoice_id: invoice.invoice_id, invoice_url: invoice.hosted_invoice_url,
+            amount: invoice.amount_due, currency: invoice.currency, status: invoice.status, order_id: previous.id});
+        }
         return c.json({invoice_id: previous.stripe_invoice_id, invoice_url: previous.invoice_url,
           amount: Math.round(previous.total_amount * 100), currency: 'eur', status: previous.stripe_status, order_id: previous.id});
       }
+      const requestHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({
+        user: user.userId, items: body.items, shipping: body.shipping_cost || 0,
+        notes: body.metadata?.notes, shippingAddress: body.metadata?.shipping_address, locale: body.locale,
+      })));
       const accepted = await callCheckoutOrigin(c.env, 'reserve', {
         checkout_id: body.checkout_id, customer: user.stripeCustomerId,
+        request_digest: Array.from(new Uint8Array(requestHash), byte => byte.toString(16).padStart(2, '0')).join(''),
         lines: body.items.map(i => ({ product: i.metadata.product_id, price: i.stripe_price_id, quantity: i.quantity })),
       });
       if (!accepted) return c.json({ message: 'Voorraad onvoldoende of bestelling al gestart.' }, 409);
@@ -265,7 +277,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
     );
 
     // Step 2: Create Stripe invoice
-    const stripeResult = await createInvoice(c.env, {
+    let stripeResult = await createInvoice(c.env, {
       checkout_id: reserved ? body.checkout_id : undefined,
       customer_id: user.stripeCustomerId || '',
       user_id: user.userId,
@@ -301,12 +313,12 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
     const now = new Date().toISOString();
     const shippingAddr = body.metadata?.shipping_address;
 
-    await createOrder(db, {
+    const order: Parameters<typeof createOrder>[1] = {
       id: orderId,
       user_id: user.userId,
       stripe_invoice_id: stripeResult.invoice_id,
       status: 'pending',
-      stripe_status: reserved ? 'open' : 'draft',
+      stripe_status: 'draft',
       total_amount: stripeResult.amount_due / 100,
       subtotal: stripeResult.amount_due / 100,
       tax: 0,
@@ -322,7 +334,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       shipping_address_company: shippingAddr?.company || null,
       shipping_address_contact: shippingAddr?.contact_person || null,
       notes: body.metadata?.notes || null,
-    });
+    };
 
     // Store order line items (with Shopify-linked flag for webhook processing)
     const lineItems = stripeResult.product_line_items || [];
@@ -351,8 +363,14 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       };
     });
 
-    if (orderItems.length > 0) {
-      await createOrderItems(db, orderItems);
+    if (reserved) {
+      if (orderItems.length !== body.items.length || orderItems.some(item => !item.product_id))
+        throw new Error('Stripe checkout lines did not match the cart');
+      await createCheckoutOrder(db, order, orderItems);
+      stripeResult = await publishCheckoutInvoice(c.env, stripeResult.invoice_id, orderId);
+    } else {
+      await createOrder(db, order);
+      if (orderItems.length > 0) await createOrderItems(db, orderItems);
     }
 
     // Step 4: Trigger Shopify inventory deduction for Shopify-linked items
@@ -430,6 +448,9 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       order_id: orderId,
     });
   } catch (error: any) {
+    if (error instanceof CheckoutClosedError) {
+      return c.json({code: 'invoices/checkout-closed', message: 'Deze bestelling is geannuleerd. Probeer opnieuw.'}, 410);
+    }
     console.error('[Invoices] Error creating invoice:', error);
     return c.json(
       {

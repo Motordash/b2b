@@ -230,6 +230,18 @@ app.post('/invoices', async (c) => {
   }
 });
 
+app.post('/invoices/:id/checkout-publish', async (c) => {
+  if (!c.env.SERVICE_SECRET || c.req.header('X-Service-Token') !== c.env.SERVICE_SECRET)
+    return c.json({error: 'Forbidden'}, 403);
+  const {checkout_id} = await c.req.json<{checkout_id: string}>();
+  try {
+    const data = await InvoiceService.publishCheckoutInvoice(c.env, c.req.param('id'), checkout_id);
+    return c.json({success: true, data});
+  } catch {
+    return c.json({success: false, error: 'ERP checkout invoice publication pending'}, 503);
+  }
+});
+
 // Get invoice
 app.get('/invoices/:id', async (c) => {
   try {

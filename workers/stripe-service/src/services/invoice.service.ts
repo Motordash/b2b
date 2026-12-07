@@ -15,6 +15,10 @@
  */
 
 import { callCheckoutOrigin } from '@b2b/types';
+import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice } from './checkout-settlement';
+import { createDb, eq, and } from '@b2b/db';
+import { orders } from '@b2b/db/schema';
+import { getOrderByStripeInvoiceId } from '@b2b/db/operations';
 import type Stripe from 'stripe';
 import type { Env, InvoiceInput, CreateInvoiceResponse } from '../types';
 import { getStripeClient, handleStripeError, validateRequired } from '../utils/stripe.utils';
@@ -120,9 +124,10 @@ export async function createInvoiceWithItems(
       throw new Error('Invoice must have at least one item');
     }
 
-    if (input.checkout_id && (env.ENVIRONMENT !== 'development' || !env.STRIPE_SECRET_KEY.startsWith('sk_test_')))
-      throw new Error('ERP checkout requires Stripe test mode');
-    const stripe = getStripeClient(env);
+    const stripe = input.checkout_id ? await checkoutStripeClient(env) : getStripeClient(env);
+    const checkoutOptions = (step: string) => input.checkout_id
+      ? {idempotencyKey: 'b2b:' + input.checkout_id + ':' + step}
+      : undefined;
 
     console.log(`Creating invoice for customer ${input.customer_id}`, {
       user_id: input.user_id,
@@ -136,6 +141,7 @@ export async function createInvoiceWithItems(
     // This allows billing address (company HQ) to stay unchanged while shipping address
     // (delivery location) is used for accurate tax calculation
     let countryCode: string | undefined;
+    let checkoutShipping: Stripe.InvoiceCreateParams.ShippingDetails | undefined;
 
     if (input.shipping_address) {
       const addr = input.shipping_address;
@@ -157,7 +163,9 @@ export async function createInvoiceWithItems(
       if (addr.phone) shippingData.phone = addr.phone;
 
       // Only update if we have at least country (minimum requirement for tax)
-      if (shippingData.address.country) {
+      if (shippingData.address.country && input.checkout_id) {
+        checkoutShipping = shippingData;
+      } else if (shippingData.address.country) {
         await stripe.customers.update(input.customer_id, {
           shipping: shippingData, // Set shipping address (used for tax calculation)
           // Note: billing address (customer.address) remains unchanged
@@ -182,10 +190,10 @@ export async function createInvoiceWithItems(
     const localeForContent = input.locale ? input.locale.split('-')[0] : 'nl'; // Default to Dutch
 
     // Update customer's preferred_locales in Stripe
-    await stripe.customers.update(input.customer_id, {
-      preferred_locales: [localeForContent],
-    });
-    console.log(`✅ Updated customer preferred_locales to: ${localeForContent}`);
+    if (!input.checkout_id) {
+      await stripe.customers.update(input.customer_id, {preferred_locales: [localeForContent]});
+      console.log(`✅ Updated customer preferred_locales to: ${localeForContent}`);
+    }
 
     // Step 2: Create draft invoice with localized content
     const isEUNonBelgian = countryCode && !isBelgianCustomer(countryCode);
@@ -198,6 +206,7 @@ export async function createInvoiceWithItems(
       customer: input.customer_id,
       collection_method: 'send_invoice',
       ...(input.checkout_id ? { auto_advance: false, pending_invoice_items_behavior: 'exclude' as const } : {}),
+      ...(checkoutShipping ? {shipping_details: checkoutShipping} : {}),
       days_until_due: 10, // 10-day payment terms
       description: invoiceMemo, // Localized memo or custom notes
       footer: invoiceFooter, // Localized reverse charge notice (if applicable)
@@ -211,15 +220,15 @@ export async function createInvoiceWithItems(
         userId: input.user_id,
         source: 'b2b_order',
         ...(input.checkout_id ? { erp_checkout_id: input.checkout_id } : {}),
-        createdAt: new Date().toISOString(),
+        ...(!input.checkout_id ? {createdAt: new Date().toISOString()} : {}),
         vatTreatment: isEUNonBelgian ? 'reverse_charge' : 'standard',
       },
-    });
+    }, checkoutOptions('draft'));
 
     console.log(`✅ Created draft invoice ${invoice.id}`);
 
     // Step 2: Add product line items
-    for (const item of input.items) {
+    for (const [index, item] of input.items.entries()) {
       await stripe.invoiceItems.create({
         customer: input.customer_id,
         invoice: invoice.id,
@@ -230,7 +239,7 @@ export async function createInvoiceWithItems(
           shopify_variant_id: item.metadata.shopify_variant_id || '',
           product_name: item.metadata.product_name || '',
         },
-      });
+      }, checkoutOptions('item:' + index));
 
       console.log(
         `✅ Added item: ${item.metadata.product_name || 'Product'} (qty: ${item.quantity})`
@@ -253,7 +262,7 @@ export async function createInvoiceWithItems(
         metadata: {
           type: 'shipping',
         },
-      });
+      }, checkoutOptions('shipping'));
 
       console.log(
         `✅ Added shipping: €${(input.shipping_cost_cents / 100).toFixed(2)} (${shippingDescription})`
@@ -261,17 +270,8 @@ export async function createInvoiceWithItems(
     }
 
     if (input.checkout_id) {
-      const lines = [];
-      for await (const line of stripe.invoices.listLineItems(invoice.id, {limit: 100})) {
-        if (line.metadata?.type === 'shipping') continue;
-        if (!line.price || line.currency !== 'eur' || !Number.isSafeInteger(line.price.unit_amount))
-          throw new Error('ERP checkout needs a fixed EUR price');
-        lines.push({product: line.metadata?.product_id, quantity: line.quantity,
-          price: line.price.id, cents: line.price.unit_amount});
-      }
-      if (!await callCheckoutOrigin(env, 'bind', {
-        checkout_id: input.checkout_id, invoice: invoice.id, customer: input.customer_id, lines,
-      })) throw new Error('ERP refused invoice binding');
+      const invoiceLines = await bindCheckoutInvoice(env, stripe, invoice);
+      return invoiceResponse(invoice, invoiceLines);
     }
 
     // Step 4: Finalize invoice (calculates tax)
@@ -290,9 +290,14 @@ export async function createInvoiceWithItems(
 
     console.log(`✅ Sent invoice ${invoice.id} to customer`);
 
-    // Extract line items for response
-    const invoiceLines = finalizedInvoice.lines?.data || [];
+    return invoiceResponse(finalizedInvoice, finalizedInvoice.lines?.data || []);
+  } catch (error: any) {
+    if (input.checkout_id) throw new Error('Could not prepare ERP checkout invoice');
+    return handleStripeError(error, 'create invoice with items');
+  }
+}
 
+function invoiceResponse(finalizedInvoice: Stripe.Invoice, invoiceLines: Stripe.InvoiceLineItem[]): CreateInvoiceResponse {
     // Extract product line items with full historical data
     const productLineItems = invoiceLines
       .filter((line) => {
@@ -349,9 +354,67 @@ export async function createInvoiceWithItems(
       product_line_items: productLineItems,
       shipping_line_item: shippingData,
     };
-  } catch (error: any) {
-    return handleStripeError(error, 'create invoice with items');
+}
+
+async function bindCheckoutInvoice(env: Env, stripe: Stripe, invoice: Stripe.Invoice) {
+  const reference = checkoutInvoiceReference(invoice);
+  const invoiceLines = await stripe.invoices.listLineItems(invoice.id, {
+    limit: 100, expand: ['data.price.product'],
+  }).autoPagingToArray({limit: 102});
+  if (invoiceLines.length > 101) throw new Error('Stripe checkout line limit exceeded');
+  const lines = invoiceLines.filter(line => line.metadata?.type !== 'shipping').map(line => {
+    if (!line.price || line.currency !== 'eur' || !Number.isSafeInteger(line.price.unit_amount))
+      throw new Error('ERP checkout needs a fixed EUR price');
+    return {product: line.metadata?.product_id, quantity: line.quantity,
+      price: line.price.id, cents: line.price.unit_amount};
+  });
+  if (!await callCheckoutOrigin(env, 'bind', {...reference, lines}))
+    throw new Error('ERP refused invoice binding');
+  return invoiceLines;
+}
+
+export async function publishCheckoutInvoice(env: Env, invoiceId: string, checkoutId: string) {
+  const stripe = await checkoutStripeClient(env);
+  const db = createDb(env.DB);
+  const order = await getOrderByStripeInvoiceId(db, invoiceId);
+  if (!order || order.id !== checkoutId) throw new Error('ERP checkout order is missing');
+  let invoice = await stripe.invoices.retrieve(invoiceId);
+  const reference = checkoutInvoiceReference(invoice);
+  if (reference.checkout_id !== checkoutId || invoice.metadata?.userId !== order.user_id || invoice.currency !== 'eur')
+    throw new Error('ERP checkout invoice does not match the saved order');
+
+  if (invoice.status === 'draft') {
+    await bindCheckoutInvoice(env, stripe, invoice);
+    invoice = await stripe.invoices.finalizeInvoice(invoice.id, {auto_advance: false},
+      {idempotencyKey: 'b2b:' + checkoutId + ':finalize'});
   }
+  if (invoice.status !== 'open' && invoice.status !== 'paid')
+    throw new Error('ERP checkout invoice is not payable');
+  const hostedUrl = invoice.hosted_invoice_url;
+  if (!hostedUrl) throw new Error('Stripe payment link missing');
+
+  await db.update(orders).set({
+    invoice_number: invoice.number,
+    invoice_url: hostedUrl,
+    invoice_pdf: invoice.invoice_pdf,
+    total_amount: invoice.total / 100,
+    subtotal: invoice.subtotal / 100,
+    tax: (invoice.total - (invoice.total_excluding_tax ?? invoice.total)) / 100,
+    due_date: invoice.due_date ? new Date(invoice.due_date * 1000).toISOString() : null,
+    updated_at: new Date().toISOString(),
+  }).where(eq(orders.id, checkoutId)).run();
+  if (invoice.status === 'paid') {
+    await settleCheckoutInvoice(env, reference, invoice);
+  } else {
+    await db.update(orders).set({stripe_status: 'open'})
+      .where(and(eq(orders.id, checkoutId), eq(orders.stripe_status, 'draft'))).run();
+    try {
+      await stripe.invoices.sendInvoice(invoice.id, {}, {idempotencyKey: 'b2b:' + checkoutId + ':send'});
+    } catch {
+      console.warn('ERP checkout invoice email pending', checkoutId);
+    }
+  }
+  return invoiceResponse(invoice, []);
 }
 
 /**

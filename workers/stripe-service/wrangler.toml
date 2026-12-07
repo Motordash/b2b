@@ -56,6 +56,7 @@ service = "b2b-shopify-sync-service-dev"
 
 [env.dev.vars]
 ENVIRONMENT = "development"
+ERP_CHECKOUT_STRIPE_ACCOUNT = "acct_1S2WkIPUaxiIysFE"
 STRIPE_API_VERSION = "2024-06-20"
 
 [env.dev.observability]
