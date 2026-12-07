@@ -17,6 +17,7 @@ import { rateLimitMiddleware } from './middleware/rateLimit';
 import { authMiddleware } from './middleware/auth';
 
 // Routes - Direct database operations
+import stockPreviewRoutes from './commerce/stock-preview.routes';
 import productsRoutes from './routes/products.routes';
 import categoriesRoutes from './routes/categories.routes';
 import invoicesRoutes from './routes/invoices.routes';
@@ -60,6 +61,7 @@ app.get('/health', (c) => {
 // AUTH ROUTES → Direct D1 Database
 // ============================================================================
 app.route('/auth', authRoutes);
+app.route('/api/commerce', stockPreviewRoutes);
 
 // ============================================================================
 // PRODUCTS ROUTES → Direct D1 Database (Authentication Required)
