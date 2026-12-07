@@ -58,6 +58,7 @@ export interface ReplaceStripePriceInput {
 }
 
 export interface CreateInvoiceInput {
+  checkout_id?: string;
   customer_id: string;
   user_id: string;
   items: Array<{

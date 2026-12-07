@@ -12,6 +12,7 @@
 
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import { expireCheckoutInvoices } from './services/checkout-expiry';
 import { createServiceAuthMiddleware } from '@b2b/types';
 import type { Env, StripeServiceResponse } from './types';
 import { StripeServiceError } from './types';
@@ -216,6 +217,8 @@ app.get('/products/price/:id', async (c) => {
 app.post('/invoices', async (c) => {
   try {
     const input = await c.req.json();
+    if (input.checkout_id && (!c.env.SERVICE_SECRET || c.req.header('X-Service-Token') !== c.env.SERVICE_SECRET))
+      return c.json({error: 'Forbidden'}, 403);
     const invoice = await InvoiceService.createInvoiceWithItems(c.env, input);
 
     return c.json<StripeServiceResponse>({
@@ -306,4 +309,9 @@ app.onError((err, c) => {
   return handleError(c, err);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: ScheduledController, env: Env) {
+    if (env.ERP_CHECKOUT_SWEEP_ENABLED === 'true') await expireCheckoutInvoices(env);
+  },
+};

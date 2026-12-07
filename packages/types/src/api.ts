@@ -5,6 +5,7 @@
  * These types are used by the API Gateway and other workers.
  */
 
+import type { CheckoutOriginEnv } from './checkout-origin';
 import type { ISODateString, SQLiteBoolean } from './common';
 
 // ============================================================================
@@ -21,7 +22,8 @@ export interface ServiceBinding extends Fetcher {
 /**
  * API Gateway environment bindings
  */
-export interface ApiGatewayEnv {
+export interface ApiGatewayEnv extends CheckoutOriginEnv {
+  ERP_CHECKOUT_ENABLED?: string;
   ERPNEXT_STOCK_PREVIEW_ENABLED?: string;
   ERPNEXT_URL?: string;
   ERPNEXT_CHANNEL_PREVIEW_ENABLED?: string;

@@ -14,6 +14,7 @@
  * Maintains exact compatibility with Firebase Functions implementation
  */
 
+import { callCheckoutOrigin } from '@b2b/types';
 import type Stripe from 'stripe';
 import type { Env, InvoiceInput, CreateInvoiceResponse } from '../types';
 import { getStripeClient, handleStripeError, validateRequired } from '../utils/stripe.utils';
@@ -119,6 +120,8 @@ export async function createInvoiceWithItems(
       throw new Error('Invoice must have at least one item');
     }
 
+    if (input.checkout_id && (env.ENVIRONMENT !== 'development' || !env.STRIPE_SECRET_KEY.startsWith('sk_test_')))
+      throw new Error('ERP checkout requires Stripe test mode');
     const stripe = getStripeClient(env);
 
     console.log(`Creating invoice for customer ${input.customer_id}`, {
@@ -194,6 +197,7 @@ export async function createInvoiceWithItems(
     const invoice = await stripe.invoices.create({
       customer: input.customer_id,
       collection_method: 'send_invoice',
+      ...(input.checkout_id ? { auto_advance: false, pending_invoice_items_behavior: 'exclude' as const } : {}),
       days_until_due: 10, // 10-day payment terms
       description: invoiceMemo, // Localized memo or custom notes
       footer: invoiceFooter, // Localized reverse charge notice (if applicable)
@@ -206,6 +210,7 @@ export async function createInvoiceWithItems(
       metadata: {
         userId: input.user_id,
         source: 'b2b_order',
+        ...(input.checkout_id ? { erp_checkout_id: input.checkout_id } : {}),
         createdAt: new Date().toISOString(),
         vatTreatment: isEUNonBelgian ? 'reverse_charge' : 'standard',
       },
@@ -255,6 +260,20 @@ export async function createInvoiceWithItems(
       );
     }
 
+    if (input.checkout_id) {
+      const lines = [];
+      for await (const line of stripe.invoices.listLineItems(invoice.id, {limit: 100})) {
+        if (line.metadata?.type === 'shipping') continue;
+        if (!line.price || line.currency !== 'eur' || !Number.isSafeInteger(line.price.unit_amount))
+          throw new Error('ERP checkout needs a fixed EUR price');
+        lines.push({product: line.metadata?.product_id, quantity: line.quantity,
+          price: line.price.id, cents: line.price.unit_amount});
+      }
+      if (!await callCheckoutOrigin(env, 'bind', {
+        checkout_id: input.checkout_id, invoice: invoice.id, customer: input.customer_id, lines,
+      })) throw new Error('ERP refused invoice binding');
+    }
+
     // Step 4: Finalize invoice (calculates tax)
     const finalizedInvoice = await stripe.invoices.finalizeInvoice(invoice.id, {
       expand: ['lines.data.tax_amounts', 'lines.data.price', 'lines.data.price.product'],
@@ -300,7 +319,7 @@ export async function createInvoiceWithItems(
           currency: line.currency || 'eur',
           metadata: {
             shopify_variant_id: product?.metadata?.shopifyVariantId || '',
-            product_id: product?.metadata?.productId || '',
+            product_id: line.metadata?.product_id || product?.metadata?.productId || '',
             stripe_price_id: price.id || '',
             stripe_product_id: (typeof product === 'string' ? product : product?.id) || '',
           },

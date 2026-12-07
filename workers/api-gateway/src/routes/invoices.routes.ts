@@ -11,6 +11,7 @@
  * - Standalone products: Check D1 stock → Create invoice → Stripe payment webhook → Update D1 stock
  */
 
+import { callCheckoutOrigin } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
@@ -43,6 +44,7 @@ export interface InvoiceItem {
 }
 
 interface CreateInvoiceRequest {
+  checkout_id?: string;
   items: InvoiceItem[];
   shipping_cost?: number;
   tax_amount?: number;
@@ -225,7 +227,26 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
 
     // Step 1: Validate stock availability
     // This checks Shopify for linked products, D1 for standalone products
-    const stockValidation = await validateStock(c.env, db, body.items);
+    const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    if (reserved) {
+      if (!body.checkout_id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(body.checkout_id))
+        return c.json({ message: 'Missing checkout reference' }, 400);
+      const previous = await getOrderWithItems(db, body.checkout_id);
+      if (previous) {
+        if (previous.user_id !== user.userId || previous.stripe_status === 'void')
+          return c.json({ message: 'Checkout reference is closed' }, 409);
+        return c.json({invoice_id: previous.stripe_invoice_id, invoice_url: previous.invoice_url,
+          amount: Math.round(previous.total_amount * 100), currency: 'eur', status: previous.stripe_status, order_id: previous.id});
+      }
+      const accepted = await callCheckoutOrigin(c.env, 'reserve', {
+        checkout_id: body.checkout_id, customer: user.stripeCustomerId,
+        lines: body.items.map(i => ({ product: i.metadata.product_id, price: i.stripe_price_id, quantity: i.quantity })),
+      });
+      if (!accepted) return c.json({ message: 'Voorraad onvoldoende of bestelling al gestart.' }, 409);
+    }
+    const stockValidation = reserved
+      ? { success: true as const, shopifyItems: [], standaloneItems: [] }
+      : await validateStock(c.env, db, body.items);
 
     if (!stockValidation.success) {
       return c.json(
@@ -245,6 +266,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
 
     // Step 2: Create Stripe invoice
     const stripeResult = await createInvoice(c.env, {
+      checkout_id: reserved ? body.checkout_id : undefined,
       customer_id: user.stripeCustomerId || '',
       user_id: user.userId,
       items: body.items.map((item) => ({
@@ -275,7 +297,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
 
     // Step 3: Store order in D1 with item categorization
     // We store which items are Shopify-linked vs standalone for webhook processing
-    const orderId = crypto.randomUUID();
+    const orderId = reserved ? body.checkout_id! : crypto.randomUUID();
     const now = new Date().toISOString();
     const shippingAddr = body.metadata?.shipping_address;
 
@@ -284,7 +306,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       user_id: user.userId,
       stripe_invoice_id: stripeResult.invoice_id,
       status: 'pending',
-      stripe_status: 'draft',
+      stripe_status: reserved ? 'open' : 'draft',
       total_amount: stripeResult.amount_due / 100,
       subtotal: stripeResult.amount_due / 100,
       tax: 0,
@@ -309,18 +331,21 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
     );
 
     const orderItems = lineItems.map((item: any, index: number) => {
-      const productId = body.items[index]?.metadata.product_id || null;
+      const source = reserved ? body.items.find(row =>
+        row.metadata.product_id === item.metadata?.product_id && row.stripe_price_id === item.metadata?.stripe_price_id
+      ) : body.items[index];
+      const productId = source?.metadata.product_id || null;
       return {
         id: crypto.randomUUID(),
         order_id: orderId,
         product_id: productId,
-        product_name: item.description || body.items[index]?.metadata.product_name || 'Product',
-        quantity: item.quantity || body.items[index]?.quantity || 1,
-        unit_price: (item.unit_amount || 0) / 100,
-        total_price: (item.amount || 0) / 100,
-        stripe_price_id: body.items[index]?.stripe_price_id || null,
+        product_name: item.product_name || item.description || source?.metadata.product_name || 'Product',
+        quantity: item.quantity || source?.quantity || 1,
+        unit_price: (item.unit_price_cents ?? item.unit_amount ?? 0) / 100,
+        total_price: (item.total_price_cents ?? item.amount ?? 0) / 100,
+        stripe_price_id: source?.stripe_price_id || null,
         stripe_invoice_item_id: item.id || null,
-        shopify_variant_id: body.items[index]?.metadata.shopify_variant_id || null,
+        shopify_variant_id: source?.metadata.shopify_variant_id || null,
         // Mark if this item needs D1 stock deduction on payment (standalone only)
         is_shopify_linked: productId ? shopifyProductIds.has(productId) : false,
       };

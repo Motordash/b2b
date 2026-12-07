@@ -2,13 +2,15 @@
  * Type definitions for Stripe Service Worker
  */
 
+import type { CheckoutOriginEnv } from '@b2b/types';
 import Stripe from 'stripe';
 
 // ============================================================================
 // CLOUDFLARE ENVIRONMENT
 // ============================================================================
 
-export interface Env {
+export interface Env extends CheckoutOriginEnv {
+  ERP_CHECKOUT_SWEEP_ENABLED?: string;
   ENVIRONMENT: 'development' | 'production';
   STRIPE_SECRET_KEY: string;
   STRIPE_API_VERSION: string;
@@ -89,6 +91,7 @@ export interface InvoiceItemInput {
 }
 
 export interface InvoiceInput {
+  checkout_id?: string;
   customer_id: string; // Stripe customer ID
   user_id: string; // Our user ID
   items: InvoiceItemInput[];

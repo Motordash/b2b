@@ -77,3 +77,6 @@ invocation_logs = true
 #   wrangler secret put STRIPE_WEBHOOK_SECRET --env dev
 #   wrangler secret put STRIPE_SECRET_KEY (production)
 #   wrangler secret put STRIPE_WEBHOOK_SECRET (production)
+
+[env.dev.triggers]
+crons = ["17 * * * *"]

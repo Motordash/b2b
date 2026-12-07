@@ -27,6 +27,7 @@ export * from './inventory';
 
 // API types
 export * from './api';
+export * from './checkout-origin';
 
 // Service middleware
 export * from './service-auth';

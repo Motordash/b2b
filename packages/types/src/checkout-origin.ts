@@ -1,0 +1,57 @@
+export interface CheckoutOriginEnv {
+  ENVIRONMENT: string;
+  ERP_CHECKOUT_ORIGIN?: string;
+  ERP_CHECKOUT_TOKEN?: string;
+  ERPNEXT_ACCESS_CLIENT_ID?: string;
+  ERPNEXT_ACCESS_CLIENT_SECRET?: string;
+}
+
+async function requestOrigin(
+  env: CheckoutOriginEnv,
+  action: string,
+  payload: Record<string, unknown>,
+) {
+  const origin = env.ERP_CHECKOUT_ORIGIN;
+  if (env.ENVIRONMENT !== 'development' || !env.ERP_CHECKOUT_TOKEN || !origin)
+    throw new Error('ERP checkout is unavailable');
+  const url = new URL(origin);
+  const local = url.protocol === 'http:' && url.hostname === '127.0.0.1';
+  const remote = url.origin === 'https://b2b-erp-test.motordash.be';
+  if (url.href !== url.origin + '/' || (!local && !remote))
+    throw new Error('Invalid ERP checkout origin');
+  const headers: Record<string, string> = {
+    Authorization: 'Bearer ' + env.ERP_CHECKOUT_TOKEN, 'Content-Type': 'application/json',
+  };
+  if (remote) {
+    if (!env.ERPNEXT_ACCESS_CLIENT_ID || !env.ERPNEXT_ACCESS_CLIENT_SECRET)
+      throw new Error('Missing ERP checkout access');
+    headers['CF-Access-Client-Id'] = env.ERPNEXT_ACCESS_CLIENT_ID;
+    headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
+  }
+  const response = await fetch(url.origin + '/checkout/' + action, {
+    method: 'POST', headers, body: JSON.stringify(payload), redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (response.status === 409) return null;
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
+    throw new Error('ERP checkout unavailable');
+  return await response.json() as Record<string, unknown>;
+}
+
+export async function overdueCheckouts(env: CheckoutOriginEnv, after: string) {
+  const page = await requestOrigin(env, 'overdue', {after});
+  if (!Array.isArray(page?.rows)) throw new Error('ERP checkout list unavailable');
+  return page.rows as {checkout_id:string; customer:string; invoice:string | null}[];
+}
+
+export async function callCheckoutOrigin(
+  env: CheckoutOriginEnv, action: 'reserve' | 'bind' | 'paid' | 'void' | 'expire_unbound',
+  payload: Record<string, unknown>,
+) {
+  const result = await requestOrigin(env, action, payload);
+  if (!result) return false;
+  if (action === 'reserve' ? result.checkout_id !== payload.checkout_id :
+      action === 'bind' ? result.bound !== true : result.state !== (action === 'expire_unbound' ? 'void' : action))
+    throw new Error('ERP checkout acknowledgement missing');
+  return true;
+}

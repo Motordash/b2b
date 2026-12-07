@@ -455,3 +455,9 @@ coordinated reservation and release, including the Shopify sale before the next 
 Rollback: disable the preview flags, revert the gateway release and revoke the dedicated Access and
 Frappe credentials. Leave any configured allocation values intact. Opening stock, Shopify stock
 publication, order reservation and physical stock movements are separate rollout steps.
+
+### ERP checkout pilot
+
+The gateway uses the private test origin when `ERP_CHECKOUT_ENABLED=true`. Configure `ERP_CHECKOUT_ORIGIN`, `ERP_CHECKOUT_TOKEN` and the Access service-token credentials separately on the gateway and Stripe worker. The two origin bearer tokens have different privileges. A missing reservation or refused Shopify stock move stops checkout before invoice creation. The Stripe worker accepts only test keys for ERP invoices and binds the draft after verifying merchandise quantities and before finalizing. Preserve the existing Stripe webhook URL and subscribe to invoice.paid, invoice.voided and invoice.deleted in the sandbox. The ordinary invoice flow remains the default.
+
+Enable `ERP_CHECKOUT_SWEEP_ENABLED=true` only with the dedicated dev trigger and write origin in place. The hourly job verifies each bound invoice with Stripe, voids overdue open invoices, and releases only after a terminal result. Abandoned unbound attempts become eligible after one day. An ambiguous external write stays pending for reconciliation. The ERP repository's integration guide describes the synthetic variant, order journal and native proof. The public catalog stock read path and delivery settlement require separate cutover checks.

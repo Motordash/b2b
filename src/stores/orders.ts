@@ -210,6 +210,13 @@ export const useOrderStore = defineStore('orders', () => {
       const invoiceLocale = locale || localStorage.getItem('language') || 'nl';
       console.log(`📍 Creating invoice with locale: ${invoiceLocale}`);
 
+      const fingerprint = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(
+        JSON.stringify([authStore.userProfile?.email, itemsWithMetadata, generalMetadata, shipping_cost_cents])
+      ));
+      const attemptKey = 'checkout:' + Array.from(new Uint8Array(fingerprint)).join('-');
+      const checkoutId = sessionStorage.getItem(attemptKey) || crypto.randomUUID();
+      sessionStorage.setItem(attemptKey, checkoutId);
+
       // Call Cloudflare API Gateway to create invoice
       const response = await authStore.authenticatedFetch(`${API_GATEWAY_URL}/api/invoices`, {
         method: 'POST',
@@ -217,6 +224,7 @@ export const useOrderStore = defineStore('orders', () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          checkout_id: checkoutId,
           items: itemsWithMetadata,
           shipping_cost: shipping_cost_cents,
           tax_amount: tax_amount_cents,
@@ -246,6 +254,7 @@ export const useOrderStore = defineStore('orders', () => {
       }
 
       const invoiceData = await response.json();
+      sessionStorage.removeItem(attemptKey);
 
       console.log('✅ Invoice created successfully:', invoiceData.invoice_id);
 
