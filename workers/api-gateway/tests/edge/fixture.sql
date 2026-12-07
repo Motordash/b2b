@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS users (id, email, password_hash, role, company_name, first_name, last_name, btw_number, phone, btw_number_validated, btw_verified_name, btw_verified_address, btw_verified_at, address_street, address_house_number, address_postal_code, address_city, address_country, stripe_customer_id, is_active, is_verified, created_at, updated_at);
+CREATE TABLE IF NOT EXISTS sessions (id, user_id, token, expires_at, user_agent, ip_address, created_at, last_activity);
+CREATE TABLE IF NOT EXISTS product_inventory (product_id, stock, shopify_product_id, shopify_variant_id, shopify_inventory_item_id, shopify_location_id, sync_enabled, last_synced_at, sync_error, created_at, updated_at);
+INSERT INTO users (id,email,role,is_active,is_verified) SELECT 'operator','operator@example.invalid','admin',1,1 WHERE NOT EXISTS (SELECT 1 FROM users WHERE id='operator');
+INSERT INTO sessions (id,user_id,expires_at) SELECT 'probe','operator',datetime('now','+1 day') WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE id='probe');
+INSERT INTO product_inventory (product_id,stock,shopify_variant_id,sync_enabled) SELECT 'voorbeeld',77,'123',1 WHERE NOT EXISTS (SELECT 1 FROM product_inventory WHERE product_id='voorbeeld');

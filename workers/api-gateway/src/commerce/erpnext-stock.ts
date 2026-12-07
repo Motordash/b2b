@@ -33,8 +33,10 @@ function erpConnection(env: Env) {
     env.ENVIRONMENT === 'development' &&
     ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname) &&
     ['http:', 'https:'].includes(base.protocol);
+  const testOrigin = env.ENVIRONMENT === 'development' &&
+    base.origin === 'https://b2b-erp-test.motordash.be';
   if (base.href !== base.origin + '/' ||
-      (!localFixture && base.origin !== 'https://erp.motordash.be'))
+      (!localFixture && !testOrigin && base.origin !== 'https://erp.motordash.be'))
     throw new PreviewError('ERPNEXT_STOCK_CONFIG_INVALID');
 
   const token = env.ERPNEXT_READ_TOKEN;
