@@ -5,7 +5,7 @@
  * Stripe operations remain in this file for orchestration
  */
 
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
 import {
@@ -182,8 +182,15 @@ products.get('/:id', async (c) => {
 });
 
 // ============================================================================
-// ADMIN ROUTES (TODO: Add auth middleware)
+// ADMIN ROUTES
 // ============================================================================
+
+// The parent gateway has already authenticated the session and loaded its current DB role.
+const requireCatalogAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> =
+  async (c, next) => {
+    if (c.get('user')?.role !== 'admin') return c.json({ error: 'forbidden' }, 403);
+    await next();
+  };
 
 /**
  * POST /api/products
@@ -195,7 +202,7 @@ products.get('/:id', async (c) => {
  * 3. Create product in D1 database
  * 4. Create inventory record
  */
-products.post('/', async (c) => {
+products.post('/', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
     const body = await c.req.json();
@@ -393,7 +400,7 @@ products.post('/', async (c) => {
  * 3. Replace Stripe price (if price changed)
  * 4. Update product in D1
  */
-products.patch('/:id', async (c) => {
+products.patch('/:id', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
     const productId = c.req.param('id');
@@ -678,7 +685,7 @@ products.patch('/:id', async (c) => {
  * 2. Archive Stripe product (soft delete)
  * 3. Delete from D1 (cascades to images, specs, tags, inventory)
  */
-products.delete('/:id', async (c) => {
+products.delete('/:id', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
     const productId = c.req.param('id');

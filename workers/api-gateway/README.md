@@ -424,3 +424,34 @@ JWT_SECRET = "s87R+vvfw+qLIp5S7lyb+cGrIKjPz8AIWpjRt1rXL2o="
 **Architecture**: Microservices with Independent Auth  
 **Complexity**: Low (simple router)  
 **Maintenance**: Easy
+
+## ERPNext stock access (operator preview)
+
+The gateway uses two server-side identities on HTTPS requests to the configured ERP origin.
+Provision a dedicated Cloudflare Access service token and a dedicated Frappe integration user.
+Limit Service Auth to this token and the Item and Bin read paths on erp.motordash.be.
+Preserve existing operator policies. Enforce GET-only access for the integration identity at the
+edge and read-only permissions in Frappe. Confirm effective permissions, including inherited
+roles and actual warehouse restrictions, before issuing the token. Check both an allowed
+warehouse and a denied warehouse. A client-supplied filter is not an authorization boundary.
+
+Set Worker secrets ERPNEXT_ACCESS_CLIENT_ID, ERPNEXT_ACCESS_CLIENT_SECRET and ERPNEXT_READ_TOKEN
+(the latter is the Frappe key:secret). Set ERPNEXT_URL to https://erp.motordash.be and
+ERPNEXT_STOCK_WAREHOUSE to the approved ERP warehouse. Enable ERPNEXT_STOCK_PREVIEW_ENABLED
+only on the reviewed release. Validate with POST /api/commerce/operator/erpnext-stock as a B2B
+administrator and one agreed test product. Verify denial for missing service identity, wrong ERP
+credentials and ordinary B2B customers. Never place secrets in the frontend or Git.
+
+Optional channel preview uses two Item fields supplied by the ERP integration develop checkout.
+Inspect with python -m cli.setup_erp_schema --inspect-channel-stock; the scoped --apply-channel-stock
+requires erp_schema_write and reads back both fields. On the isolated testsite set
+ERPNEXT_CHANNEL_PREVIEW_ENABLED=true after installing them. B2C_ONLY is the initial policy. SHARED
+shows one pool twice, B2B_PERCENT rounds down the B2B share to whole units, and B2B_UNITS caps the
+B2B target at stock on hand. Remaining units go to B2C. With either reservation field nonzero
+the preview leaves both channel quantities unknown until channel-specific reservations are reconciled.
+The observation does not authorize checkout. Channels selling the last shared unit require
+coordinated reservation and release, including the Shopify sale before the next stock publication.
+
+Rollback: disable the preview flags, revert the gateway release and revoke the dedicated Access and
+Frappe credentials. Leave any configured allocation values intact. Opening stock, Shopify stock
+publication, order reservation and physical stock movements are separate rollout steps.

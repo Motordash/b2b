@@ -24,6 +24,9 @@ export interface ServiceBinding extends Fetcher {
 export interface ApiGatewayEnv {
   ERPNEXT_STOCK_PREVIEW_ENABLED?: string;
   ERPNEXT_URL?: string;
+  ERPNEXT_CHANNEL_PREVIEW_ENABLED?: string;
+  ERPNEXT_ACCESS_CLIENT_ID?: string;
+  ERPNEXT_ACCESS_CLIENT_SECRET?: string;
   ERPNEXT_READ_TOKEN?: string;
   ERPNEXT_STOCK_WAREHOUSE?: string;
   COMMERCE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> };

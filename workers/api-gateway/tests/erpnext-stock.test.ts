@@ -71,9 +71,11 @@ beforeEach(() => {
   user.role = 'admin';
   env = {
     DB: db,
-    ENVIRONMENT: 'development',
+    ENVIRONMENT: 'production',
     ERPNEXT_STOCK_PREVIEW_ENABLED: 'true',
-    ERPNEXT_URL: 'https://erp-test.invalid',
+    ERPNEXT_URL: 'https://erp.motordash.be',
+    ERPNEXT_ACCESS_CLIENT_ID: 'fixture-client',
+    ERPNEXT_ACCESS_CLIENT_SECRET: 'fixture-secret',
     ERPNEXT_READ_TOKEN: 'test-key:test-secret',
     ERPNEXT_STOCK_WAREHOUSE: warehouse,
     COMMERCE_LIMITER: { limit: async () => ({ success: true }) },
@@ -91,12 +93,14 @@ afterEach(() => {
 it('reads ERPNext with an exact variant and warehouse and reports both reservation fields', async () => {
   const fetchERP = vi.fn(async (address: string, init?: RequestInit) => {
     const url = new URL(address);
-    expect(url.origin).toBe('https://erp-test.invalid');
+    expect(url.origin).toBe('https://erp.motordash.be');
     expect(init).toMatchObject({
       method: 'GET',
       redirect: 'manual',
       cf: { cacheTtlByStatus: { '200-599': -1 } },
       headers: {
+        'CF-Access-Client-Id': 'fixture-client',
+        'CF-Access-Client-Secret': 'fixture-secret',
         Authorization: 'token test-key:test-secret',
         'Cache-Control': 'no-cache, no-store',
       },
@@ -200,4 +204,73 @@ it('returns an ERPNext error on redirects and keeps the upstream response privat
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ error: 'ERPNEXT_STOCK_UNAVAILABLE' });
   expect(fetchERP).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { ERPNEXT_ACCESS_CLIENT_ID: '' },
+  { ERPNEXT_ACCESS_CLIENT_SECRET: '' },
+  { ERPNEXT_READ_TOKEN: '' },
+  { ERPNEXT_URL: 'https://other.invalid' },
+  { ERPNEXT_URL: 'http://erp.motordash.be' },
+  { ERPNEXT_URL: 'http://localhost:8000' },
+])('fails closed on invalid production configuration %j', async (override) => {
+  Object.assign(env, override);
+  const upstream = vi.fn();
+  vi.stubGlobal('fetch', upstream);
+  expect((await request('b2b-1')).status).toBe(503);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['B2C_ONLY', 0, 10, 0, 0, 10],
+  [null, 0, 10, 0, 0, 10],
+  ['SHARED', 0, 1, 0, 1, 1],
+  ['B2B_PERCENT', 30, 11, 0, 3, 8],
+  ['B2B_PERCENT', 20, 10, 0, 2, 8],
+  ['B2B_UNITS', 8, 3, 0, 3, 0],
+  ['B2B_UNITS', 3, 10, 0, 3, 7],
+  ['B2B_PERCENT', 130, 10, 0, null, null],
+  ['SHARED', 0, 10, 2, null, null],
+])('previews %s with value %s and stock %s (reserved %s)', async (mode, value, total, reserved, b2b, b2c) => {
+  env.ERPNEXT_CHANNEL_PREVIEW_ENABLED = 'true';
+  vi.stubGlobal('fetch', vi.fn(async (address: string) => {
+    const url = new URL(address);
+    if (url.pathname.endsWith('/Item')) {
+      expect(JSON.parse(url.searchParams.get('fields')!)).toContain('custom_channel_stock_mode');
+      return Response.json({ data: [{ ...erpItem, custom_channel_stock_mode: mode, custom_channel_stock_value: value }] });
+    }
+    return Response.json({ data: [{ ...bin, actual_qty: total, reserved_qty: reserved, reserved_stock: 0 }] });
+  }));
+  expect(await (await request('b2b-1')).json()).toMatchObject({
+    comparison_only: true, items: [{ channel_preview: { b2b, b2c } }],
+  });
+});
+
+it('reads Item and Bin over a loopback HTTP fixture with only the local test credential', async () => {
+  const { createServer } = await import('node:http');
+  const calls: string[] = [];
+  const server = createServer((incoming, response) => {
+    const path = new URL(incoming.url!, 'http://localhost').pathname;
+    calls.push(path);
+    if (incoming.method !== 'GET' || incoming.headers.authorization !== 'token test-key:test-secret' ||
+        incoming.headers['cf-access-client-secret'] || incoming.headers['cf-access-client-id']) {
+      response.writeHead(403).end();
+      return;
+    }
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({data: path === '/api/resource/Item' ? [erpItem] : [bin]}));
+  });
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing fixture port');
+    env.ENVIRONMENT = 'development';
+    env.ERPNEXT_URL = 'http://127.0.0.1:' + address.port;
+    const response = await request('b2b-1');
+    expect(response.status).toBe(200);
+    expect((await response.json()).items[0].erpnext.actual_qty).toBe(12);
+    expect(calls).toEqual(['/api/resource/Item', '/api/resource/Bin']);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
