@@ -1,7 +1,7 @@
 {
   "name": "motordash-email-service",
   "version": "1.0.0",
-  "description": "Email service worker for MotorDash B2B platform using Resend",
+  "description": "Email service worker for MotorDash B2B platform using Postmark",
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
@@ -23,7 +23,7 @@
   },
   "keywords": [
     "cloudflare-workers",
-    "resend",
+    "postmark",
     "email",
     "motordash"
   ],

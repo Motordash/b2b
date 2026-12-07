@@ -1,5 +1,5 @@
 import type { Environment, EmailResponse } from '../types/email';
-import { createResendClient } from '../utils/resend';
+import { createPostmarkClient } from '../utils/postmark';
 
 /**
  * Core email sending logic - used by both HTTP handler and queue consumer
@@ -130,18 +130,15 @@ This password reset was requested for ${to} on 4Tparts B2B.
 If you didn't request this, please contact support immediately.
     `;
 
-    // Send email via Resend
-    const resendClient = createResendClient(env);
-    const result = await resendClient.sendEmail(
+    // Send email via Postmark
+    const postmarkClient = createPostmarkClient(env);
+    const result = await postmarkClient.sendEmail(
       to,
       'Password Reset - 4Tparts B2B',
       htmlContent,
       textContent,
       {
-        tags: [
-          { name: 'type', value: 'password-reset' },
-          { name: 'platform', value: 'b2b' },
-        ],
+        tag: 'password-reset',
       }
     );
 

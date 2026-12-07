@@ -1,6 +1,6 @@
 # 4Tparts Email Service
 
-A Cloudflare Worker service for handling email notifications via SendGrid.
+A Cloudflare Worker service for handling email notifications via Postmark.
 
 ## 🚀 Quick Start
 
@@ -8,7 +8,7 @@ A Cloudflare Worker service for handling email notifications via SendGrid.
 
 - [Node.js](https://nodejs.org/) (v18+)
 - [Cloudflare account](https://cloudflare.com)
-- [SendGrid account](https://sendgrid.com) with API key
+- [Postmark account](https://postmarkapp.com) with API key
 
 ### Setup
 
@@ -22,8 +22,8 @@ A Cloudflare Worker service for handling email notifications via SendGrid.
 2. **Configure environment:**
 
    ```bash
-   # Set SendGrid API key
-   wrangler secret put SENDGRID_API_KEY
+   # Set Postmark Server API Token
+   wrangler secret put POSTMARK_SERVER_TOKEN
    ```
 
 3. **Development:**
@@ -68,7 +68,7 @@ GET /
 
 ### Environment Variables
 
-- `SENDGRID_API_KEY` - Your SendGrid API key (secret)
+- `POSTMARK_SERVER_TOKEN` - Your Postmark Server API Token (secret)
 - `ENVIRONMENT` - deployment environment (development/production)
 - `FRONTEND_URL` - Your frontend URL for links
 - `ALLOWED_ORIGINS` - Comma-separated list of allowed origins for CORS
@@ -105,7 +105,7 @@ src/
 ├── types/
 │   └── email.ts          # TypeScript type definitions
 └── utils/
-    ├── sendgrid.ts       # SendGrid client
+    ├── postmark.ts       # Postmark client
     └── validators.ts     # Validation utilities
 ```
 

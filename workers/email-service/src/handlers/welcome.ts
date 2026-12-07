@@ -1,5 +1,5 @@
 import type { Environment, EmailResponse } from '../types/email';
-import { createResendClient } from '../utils/resend';
+import { createPostmarkClient } from '../utils/postmark';
 
 /**
  * Core email sending logic - used by both HTTP handler and queue consumer
@@ -134,18 +134,15 @@ This email was sent to ${to} because you created an account on 4Tparts B2B.
 If you didn't create this account, please contact us immediately.
     `;
 
-    // Send email via Resend
-    const resendClient = createResendClient(env);
-    const result = await resendClient.sendEmail(
+    // Send email via Postmark
+    const postmarkClient = createPostmarkClient(env);
+    const result = await postmarkClient.sendEmail(
       to,
       'Welcome to 4Tparts B2B Platform',
       htmlContent,
       textContent,
       {
-        tags: [
-          { name: 'type', value: 'welcome' },
-          { name: 'platform', value: 'b2b' },
-        ],
+        tag: 'welcome',
       }
     );
 

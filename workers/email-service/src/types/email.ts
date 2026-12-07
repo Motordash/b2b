@@ -7,7 +7,7 @@ export interface EmailResponse {
 }
 
 export interface Environment {
-  RESEND_API_KEY: string;
+  POSTMARK_SERVER_TOKEN: string;
   SERVICE_SECRET: string; // Service-to-service authentication
   ENVIRONMENT: string;
   FRONTEND_URL: string;
