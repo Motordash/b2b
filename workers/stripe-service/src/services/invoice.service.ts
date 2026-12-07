@@ -408,11 +408,7 @@ export async function publishCheckoutInvoice(env: Env, invoiceId: string, checko
   } else {
     await db.update(orders).set({stripe_status: 'open'})
       .where(and(eq(orders.id, checkoutId), eq(orders.stripe_status, 'draft'))).run();
-    try {
-      await stripe.invoices.sendInvoice(invoice.id, {}, {idempotencyKey: 'b2b:' + checkoutId + ':send'});
-    } catch {
-      console.warn('ERP checkout invoice email pending', checkoutId);
-    }
+    // The ERP pilot uses a hosted invoice link for its synthetic customer.
   }
   return invoiceResponse(invoice, []);
 }

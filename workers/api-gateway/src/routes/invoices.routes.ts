@@ -228,7 +228,8 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
 
     // Step 1: Validate stock availability
     // This checks Shopify for linked products, D1 for standalone products
-    const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true' &&
+      (!c.env.ERP_CHECKOUT_PILOT_USER || user.userId === c.env.ERP_CHECKOUT_PILOT_USER);
     if (reserved) {
       if (!body.checkout_id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(body.checkout_id))
         return c.json({ message: 'Missing checkout reference' }, 400);
@@ -411,7 +412,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
     }
 
     // Step 5: Send Telegram notification (non-blocking)
-    notifyInvoiceCreated(c.env, {
+    if (!reserved) notifyInvoiceCreated(c.env, {
       invoiceId: stripeResult.invoice_id,
       invoiceNumber: stripeResult.invoice_number,
       amountDue: stripeResult.amount_due,
