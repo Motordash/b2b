@@ -360,8 +360,10 @@
               </div>
             </Transition>
 
-            <!-- Price Breakdown -->
-            <div
+            <p v-if="nativeCheckout && !quote" role="status" class="mb-4 text-sm">
+              {{ quoteError || (form.shippingAddress.country ? 'ERPNext berekent je totaal…' : 'Kies je afleverland om het totaal te zien.') }}
+            </p>
+            <div v-if="quoteReady"
               class="space-y-3 mb-6 bg-gradient-to-br from-gray-50 to-primary-50/30 p-4 rounded-xl border-2 border-gray-200">
               <div class="flex justify-between text-base">
                 <span class="text-gray-700 font-medium">{{
@@ -369,7 +371,7 @@
                     count: cartStore.item_count,
                   })
                 }}</span>
-                <span class="text-gray-900 font-semibold">€{{ formatPrice(cartStore.subtotal) }}</span>
+                <span class="text-gray-900 font-semibold">€{{ formatPrice(subtotal) }}</span>
               </div>
               <div class="flex justify-between text-base">
                 <span class="text-gray-700 font-medium">{{
@@ -377,17 +379,17 @@
                     weight: cartStore.total_weight.toFixed(2),
                   })
                 }}</span>
-                <span class="text-gray-900 font-semibold">€{{ formatPrice(cartStore.shipping_cost) }}</span>
+                <span class="text-gray-900 font-semibold">€{{ formatPrice(shipping) }}</span>
               </div>
-              <div v-if="cartStore.should_show_vat" class="flex justify-between text-base">
+              <div v-if="nativeCheckout ? tax > 0 : cartStore.should_show_vat" class="flex justify-between text-base">
                 <span class="text-gray-700 font-medium">{{ $t('checkout.summary.vat') }}</span>
-                <span class="text-gray-900 font-semibold">€{{ formatPrice(cartStore.tax) }}</span>
+                <span class="text-gray-900 font-semibold">€{{ formatPrice(tax) }}</span>
               </div>
               <hr class="border-gray-300 border-t-2" />
               <div class="flex justify-between text-xl font-bold pt-1">
                 <span class="text-gray-900">{{ $t('checkout.summary.total') }}</span>
                 <span class="bg-gradient-to-r from-primary-600 to-primary-700 bg-clip-text text-transparent">€{{
-                  formatPrice(cartStore.grand_total) }}</span>
+                  formatPrice(total) }}</span>
               </div>
             </div>
 
@@ -436,9 +438,9 @@
             </div>
 
             <!-- Submit Button -->
-            <button :disabled="!isFormValid || orderStore.isLoading || cartStore.item_count === 0" :class="[
+            <button :disabled="!isFormValid || !quoteReady || orderStore.isLoading || cartStore.item_count === 0" :class="[
               'w-full py-3 px-4 rounded-md transition-colors duration-200 flex items-center justify-center font-medium',
-              isFormValid && !orderStore.isLoading && cartStore.item_count > 0
+              isFormValid && quoteReady && !orderStore.isLoading && cartStore.item_count > 0
                 ? 'bg-blue-600 text-white hover:bg-blue-700'
                 : 'bg-gray-300 text-gray-500 cursor-not-allowed',
             ]" @click="handleSubmit">
@@ -525,7 +527,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useCartStore } from '../stores/cart';
 import { useOrderStore } from '../stores/orders';
@@ -559,6 +561,43 @@ const form = ref({
   } as ShippingAddress,
   notes: '',
 });
+
+const nativeCheckout = import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true';
+type Totals = { subtotal_cents: number; tax_cents: number; shipping_cents: number; total_cents: number };
+const quote = ref<Totals>();
+const quoteError = ref('');
+const quoteReady = computed(() => !nativeCheckout || !!quote.value);
+const subtotal = computed(() => nativeCheckout ? (quote.value?.subtotal_cents ?? 0) / 100 : cartStore.subtotal);
+const shipping = computed(() => nativeCheckout ? (quote.value?.shipping_cents ?? 0) / 100 : cartStore.shipping_cost);
+const tax = computed(() => nativeCheckout ? (quote.value?.tax_cents ?? 0) / 100 : cartStore.tax);
+const total = computed(() => nativeCheckout ? (quote.value?.total_cents ?? 0) / 100 : cartStore.grand_total);
+const quoteRequest = computed(() => ({
+  country: form.value.shippingAddress.country,
+  lines: cartStore.items.map(item => ({product: item.product_id, price: item.product.stripe_price_id, quantity: item.quantity})),
+}));
+if (nativeCheckout) {
+  watch(quoteRequest, (body, _, onCleanup) => {
+    quote.value = undefined;
+    quoteError.value = '';
+    if (!body.country || !body.lines.length) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const url = (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8787') + '/api/invoices/quote';
+        const response = await authStore.authenticatedFetch(url, {method: 'POST', signal: controller.signal,
+          headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)});
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!controller.signal.aborted) quote.value = result;
+      } catch {
+        if (!controller.signal.aborted) quoteError.value = body.country === 'BE'
+          ? 'Prijs of voorraad kan niet worden bevestigd. Controleer je winkelmand en probeer opnieuw.'
+          : 'Deze testcheckout ondersteunt levering in België.';
+      }
+    }, 200);
+    onCleanup(() => { clearTimeout(timer); controller.abort(); });
+  }, {immediate:true, flush:'sync'});
+}
 
 // Country name to code mapping for dropdown compatibility
 const countryNameToCode: Record<string, string> = {
@@ -686,19 +725,18 @@ const formatPrice = (price: number) => {
 
 const handleSubmit = async () => {
   // Prevent submission if form is invalid
-  if (!isFormValid.value || orderStore.isLoading) {
+  if (!isFormValid.value || !quoteReady.value || orderStore.isLoading) {
     return;
   }
 
   orderStore.clearError();
 
-  // Tax is already calculated correctly in cart store based on user's country
   const result = await orderStore.createOrder(
     cartStore.items,
     form.value.shippingAddress,
-    cartStore.subtotal,
-    cartStore.tax, // Already 0 for non-Belgian customers
-    cartStore.shipping_cost,
+    subtotal.value,
+    tax.value,
+    shipping.value,
     form.value.notes,
     invoiceLanguage.value // User's selected invoice language
   );
