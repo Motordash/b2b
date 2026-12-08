@@ -44,6 +44,7 @@
 import { ref, computed, onMounted, h, type FunctionalComponent } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useRoute } from 'vue-router';
+import ErpCatalogManagement from '../components/admin/management/ErpCatalogManagement.vue';
 import ProductsManagement from '../components/admin/management/ProductsManagement.vue';
 import CategoriesManagement from '../components/admin/management/CategoriesManagement.vue';
 import UsersManagement from '../components/admin/management/UsersManagement.vue';
@@ -51,7 +52,8 @@ import OrdersManagement from '../components/admin/management/OrdersManagement.vu
 import StockManagement from '../components/admin/management/StockManagement.vue';
 
 const authStore = useAuthStore();
-const activeTab = ref(useRoute().query.tab === 'stock' ? 'stock' : 'orders');
+const tab = useRoute().query.tab;
+const activeTab = ref(typeof tab === 'string' && ['products','orders','categories','stock','users'].includes(tab) ? tab : 'orders');
 
 // SVG icon components
 const IconPackage: FunctionalComponent = () =>
@@ -100,7 +102,7 @@ const tabs = [
 
 const componentMap: Record<string, any> = {
   orders: OrdersManagement,
-  products: ProductsManagement,
+  products: import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true' ? ErpCatalogManagement : ProductsManagement,
   categories: CategoriesManagement,
   stock: StockManagement,
   users: UsersManagement,

@@ -1,5 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { channelModes, listChannelPolicies, saveChannelPolicy, InvalidChannelPolicy, type ChannelMode } from '@b2b/types';
+import { channelModes, listChannelPolicies, saveChannelPolicy, InvalidChannelPolicy, requestErpCatalog, type ChannelMode } from '@b2b/types';
 import type { Env, ContextVariables } from '../types';
 import { adminMiddleware } from '../middleware/auth';
 import { previewErpNextStock } from './erpnext-stock';
@@ -102,6 +102,30 @@ routes.patch('/operator/channel-stock/:item', adminMiddleware, channelAdmin, asy
     return c.json({item: saved});
   } catch (error) {
     if (error instanceof InvalidChannelPolicy) throw new PreviewError('INVALID_CHANNEL_POLICY', 422);
+    throw error;
+  }
+});
+
+routes.get('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
+  if (c.env.ERP_CATALOG_ENABLED !== 'true') return c.json({error: 'CATALOG_DISABLED'}, 404);
+  const filters = c.req.query();
+  const result = await requestErpCatalog(c.env, 'catalog_admin_list', {
+    q: filters.q ?? '', limit: 30, offset: Number(filters.offset ?? 0),
+    ...(filters.published === undefined ? {} : {published: filters.published === 'true'}),
+  });
+  return result ? c.json(result) : c.json({error: 'CATALOG_FILTER'}, 422);
+});
+
+routes.post('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
+  if (c.env.ERP_CATALOG_ENABLED !== 'true') return c.json({error: 'CATALOG_DISABLED'}, 404);
+  const body: unknown = await bodyJSON(c.req.raw);
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    throw new PreviewError('INVALID_CATALOG_PRODUCT', 422);
+  try {
+    const result = await requestErpCatalog(c.env, 'catalog_save', body as Record<string, unknown>);
+    return result ? c.json(result) : c.json({error: 'CATALOG_CONFLICT'}, 409);
+  } catch (error) {
+    if (error instanceof InvalidChannelPolicy) throw new PreviewError('INVALID_CATALOG_PRODUCT', 422);
     throw error;
   }
 });

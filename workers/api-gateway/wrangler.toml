@@ -69,6 +69,8 @@ queue = "b2b-email-queue-dev"
 binding = "EMAIL_QUEUE"
 
 [env.dev.vars]
+ERP_CATALOG_ENABLED = "true"
+ERP_PORTAL_ORDERS_ENABLED = "true"
 ENVIRONMENT = "development"
 ALLOWED_ORIGINS = "http://localhost:5174,http://localhost:4173, https://b2b-frontend-4u8.pages.dev/"
 

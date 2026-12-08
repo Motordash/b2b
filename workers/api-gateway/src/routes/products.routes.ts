@@ -7,7 +7,7 @@
 
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { Env, ContextVariables } from '../types';
-import { checkoutAvailability } from '@b2b/types';
+import { checkoutAvailability, requestErpCatalog } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getProducts,
@@ -76,6 +76,17 @@ function logErpCatalogError(error: unknown) {
  */
 products.get('/', async (c) => {
   try {
+    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+      const q = c.req.query();
+      const page = await requestErpCatalog(c.env, 'catalog_list', {
+        q: q.search ?? '', category: q.category_id ?? '', brand: q.brand ?? '',
+        limit: Number(q.limit ?? 50), offset: Number(q.offset ?? 0), in_stock: q.in_stock === 'true',
+        ...(q.min_price ? {min_price: Number(q.min_price)} : {}),
+        ...(q.max_price ? {max_price: Number(q.max_price)} : {}),
+      });
+      c.header('Cache-Control', 'no-store');
+      return page ? c.json(page) : c.json({error: 'INVALID_CATALOG_FILTER'}, 422);
+    }
     const db = createDb(c.env.DB);
     const url = new URL(c.req.url);
     const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
@@ -136,6 +147,14 @@ products.get('/', async (c) => {
  */
 products.get('/category/:categoryId', async (c) => {
   try {
+    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+      const category = c.req.param('categoryId');
+      const page = await requestErpCatalog(c.env, 'catalog_list', {
+        category, limit: Number(c.req.query('limit') ?? 50), offset: Number(c.req.query('offset') ?? 0),
+      });
+      c.header('Cache-Control', 'no-store');
+      return page ? c.json({...page, category_id: category}) : c.json({error: 'INVALID_CATALOG_FILTER'}, 422);
+    }
     const db = createDb(c.env.DB);
     const categoryId = c.req.param('categoryId');
     const url = new URL(c.req.url);
@@ -175,6 +194,11 @@ products.get('/category/:categoryId', async (c) => {
  */
 products.get('/:id', async (c) => {
   try {
+    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+      const result = await requestErpCatalog(c.env, 'catalog_detail', {id: c.req.param('id')});
+      c.header('Cache-Control', 'no-store');
+      return result?.product ? c.json(result.product) : c.json({error: 'products/not-found'}, 404);
+    }
     const db = createDb(c.env.DB);
     const productId = c.req.param('id');
 
@@ -219,6 +243,7 @@ products.get('/:id', async (c) => {
 const requireCatalogAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> =
   async (c, next) => {
     if (c.get('user')?.role !== 'admin') return c.json({ error: 'forbidden' }, 403);
+    if (c.env.ERP_CATALOG_ENABLED === 'true') return c.json({ error: 'USE_ERP_CATALOG' }, 409);
     await next();
   };
 

@@ -7,6 +7,7 @@
 
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
+import { requestErpCatalog } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getCategories,
@@ -23,6 +24,13 @@ import {
 
 const categories = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
+categories.use('*', async (c, next) => {
+  if (c.req.method === 'GET') return next();
+  if (c.get('user')?.role !== 'admin') return c.json({error: 'forbidden'}, 403);
+  if (c.env.ERP_CATALOG_ENABLED === 'true') return c.json({error: 'ERP_CATALOG_CATEGORIES'}, 409);
+  return next();
+});
+
 // ============================================================================
 // PUBLIC ROUTES
 // ============================================================================
@@ -33,6 +41,12 @@ const categories = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
  */
 categories.get('/', async (c) => {
   try {
+    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+      const result = await requestErpCatalog(c.env, 'catalog_categories', {});
+      if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
+      c.header('Cache-Control', 'no-store');
+      return c.json(result);
+    }
     const db = createDb(c.env.DB);
     const url = new URL(c.req.url);
 
@@ -75,6 +89,12 @@ categories.get('/', async (c) => {
  */
 categories.get('/tree', async (c) => {
   try {
+    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+      const result = await requestErpCatalog(c.env, 'catalog_categories', {});
+      if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
+      c.header('Cache-Control', 'no-store');
+      return c.json({tree: result.categories, categories: result.categories});
+    }
     const db = createDb(c.env.DB);
     const activeOnly = c.req.query('active') !== 'false';
 
@@ -100,6 +120,14 @@ categories.get('/tree', async (c) => {
  */
 categories.get('/:id', async (c) => {
   try {
+    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+      const result = await requestErpCatalog(c.env, 'catalog_categories', {});
+      if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
+      c.header('Cache-Control', 'no-store');
+      const key = c.req.param('id');
+      const category = result.categories.find(row => row.id === key || row.slug === key);
+      return category ? c.json(category) : c.json({error: 'categories/not-found'}, 404);
+    }
     const db = createDb(c.env.DB);
     const categoryId = c.req.param('id');
 

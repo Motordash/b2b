@@ -27,7 +27,7 @@ function normalizeProduct(product: any): ProductWithRelations {
   return {
     ...product,
     // Map images array to simple URL strings for easier template usage
-    images: product.images?.map((img: any) => img.image_url) || [],
+    images: product.images?.map((img: any) => typeof img === 'string' ? img : img.image_url) || [],
     // Map specifications to simpler format
     specifications:
       product.specifications?.map((spec: any) => ({
