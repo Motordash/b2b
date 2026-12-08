@@ -1,5 +1,6 @@
 <template>
-  <div class="space-y-5">
+  <ChannelStockManagement v-if="showChannelStock" @unsupported="fallback" />
+  <div v-else class="space-y-5">
     <!-- Header -->
     <div class="flex justify-between items-center">
       <div>
@@ -188,7 +189,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed } from 'vue';
+import ChannelStockManagement from './ChannelStockManagement.vue';
 import type { ProductWithInventory } from '../../../types';
 import { useAuthStore } from '../../../stores/auth';
 
@@ -269,8 +271,9 @@ const refreshData = async () => {
 };
 
 
-// Lifecycle
-onMounted(() => {
-  refreshData();
-});
+const showChannelStock = ref(true);
+function fallback() {
+  showChannelStock.value = false;
+  void refreshData();
+}
 </script>

@@ -1,4 +1,5 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
+import { channelModes, listChannelPolicies, saveChannelPolicy, InvalidChannelPolicy, type ChannelMode } from '@b2b/types';
 import type { Env, ContextVariables } from '../types';
 import { adminMiddleware } from '../middleware/auth';
 import { previewErpNextStock } from './erpnext-stock';
@@ -63,6 +64,46 @@ routes.post('/operator/erpnext-stock', adminMiddleware, async (c) => {
   const ids = productBatch(await bodyJSON(c.req.raw));
   c.header('Cache-Control', 'no-store');
   return c.json(await previewErpNextStock(c.env, ids));
+});
+
+const channelAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> = async (c, next) => {
+  if (c.env.ENVIRONMENT !== 'development' || !c.env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN)
+    throw new PreviewError('CHANNEL_STOCK_DISABLED', 404);
+  const key = `channel-stock:${c.get('user').userId}`;
+  if (!(await c.env.COMMERCE_LIMITER?.limit({ key }))?.success)
+    throw new PreviewError('COMMERCE_RATE_LIMITED', 429);
+  c.header('Cache-Control', 'no-store');
+  await next();
+};
+
+routes.get('/operator/channel-stock', adminMiddleware, channelAdmin, async (c) => {
+  const q = c.req.query('q')?.trim() ?? '';
+  const mode = c.req.query('mode') ?? '';
+  const after = c.req.query('after') ?? '';
+  if (q.length > 100 || after.length > 140 || (mode !== '' && !channelModes.includes(mode as ChannelMode)))
+    throw new PreviewError('INVALID_CHANNEL_FILTER', 422);
+  return c.json(await listChannelPolicies(c.env, {q, mode, after}));
+});
+
+routes.patch('/operator/channel-stock/:item', adminMiddleware, channelAdmin, async (c) => {
+  const item = c.req.param('item');
+  const body: unknown = await bodyJSON(c.req.raw);
+  if (!/^TP-\d{5}$/.test(item) || !body || typeof body !== 'object' || Array.isArray(body))
+    throw new PreviewError('INVALID_CHANNEL_POLICY', 422);
+  const {mode, value, revision} = body as Record<string, unknown>;
+  if (typeof mode !== 'string' || !channelModes.includes(mode as ChannelMode) ||
+      typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > (mode === 'B2B_PERCENT' ? 100 : 1000000) ||
+      ((mode === 'SHARED' || mode === 'B2C_ONLY') && value !== 0) ||
+      typeof revision !== 'string' || !revision || revision.length > 40)
+    throw new PreviewError('INVALID_CHANNEL_POLICY', 422);
+  try {
+    const saved = await saveChannelPolicy(c.env, {item, mode: mode as ChannelMode, value, revision});
+    if (!saved) return c.json({error: 'CHANNEL_STOCK_CONFLICT'}, 409);
+    return c.json({item: saved});
+  } catch (error) {
+    if (error instanceof InvalidChannelPolicy) throw new PreviewError('INVALID_CHANNEL_POLICY', 422);
+    throw error;
+  }
 });
 
 export default routes;

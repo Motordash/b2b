@@ -43,6 +43,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, h, type FunctionalComponent } from 'vue';
 import { useAuthStore } from '../stores/auth';
+import { useRoute } from 'vue-router';
 import ProductsManagement from '../components/admin/management/ProductsManagement.vue';
 import CategoriesManagement from '../components/admin/management/CategoriesManagement.vue';
 import UsersManagement from '../components/admin/management/UsersManagement.vue';
@@ -50,7 +51,7 @@ import OrdersManagement from '../components/admin/management/OrdersManagement.vu
 import StockManagement from '../components/admin/management/StockManagement.vue';
 
 const authStore = useAuthStore();
-const activeTab = ref('orders');
+const activeTab = ref(useRoute().query.tab === 'stock' ? 'stock' : 'orders');
 
 // SVG icon components
 const IconPackage: FunctionalComponent = () =>

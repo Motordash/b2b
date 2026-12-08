@@ -2,11 +2,37 @@ export interface CheckoutOriginEnv {
   ENVIRONMENT: string;
   ERP_CHECKOUT_ORIGIN?: string;
   ERP_CHECKOUT_TOKEN?: string;
+  ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN?: string;
   ERPNEXT_ACCESS_CLIENT_ID?: string;
   ERPNEXT_ACCESS_CLIENT_SECRET?: string;
 }
 
 export class CheckoutClosedError extends Error {}
+
+export class InvalidChannelPolicy extends Error {}
+
+export const channelModes = ['B2C_ONLY', 'SHARED', 'B2B_PERCENT', 'B2B_UNITS'] as const;
+export type ChannelMode = (typeof channelModes)[number];
+
+export interface ChannelPolicy {
+  item: string;
+  label: string;
+  variant: string;
+  mode: ChannelMode;
+  value: number;
+  revision: string;
+  physical: number | null;
+  b2b: number | null;
+  b2c: number | null;
+  listed_b2b: boolean;
+  state: 'active' | 'pending' | 'unmanaged';
+}
+
+export interface ChannelPolicyPage {
+  items: ChannelPolicy[];
+  next: string | null;
+}
+
 
 async function requestOrigin(
   env: CheckoutOriginEnv,
@@ -30,12 +56,18 @@ async function requestOrigin(
     headers['CF-Access-Client-Id'] = env.ERPNEXT_ACCESS_CLIENT_ID;
     headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
   }
-  const path = action === 'availability' ? 'reserve?view=availability' : action;
+  const channelAdmin = action === 'channel-list' || action === 'channel-save';
+  if (channelAdmin) {
+    if (!env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN) throw new Error('ERP checkout channel access missing');
+    headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
+  }
+  const path = channelAdmin || action === 'availability' ? 'reserve?view=' + action : action;
   const response = await fetch(url.origin + '/checkout/' + path, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
   if (response.status === 409) return null;
+  if (channelAdmin && response.status === 422) throw new InvalidChannelPolicy();
   if (action === 'reserve' && response.status === 410) throw new CheckoutClosedError('Checkout is closed');
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
     throw new Error('ERP checkout origin HTTP ' + response.status);
@@ -56,6 +88,22 @@ export async function checkoutAvailability(env: CheckoutOriginEnv, products?: st
   if (products?.some(product => !stocks.has(product)))
     throw new Error('ERP checkout availability is incomplete');
   return stocks;
+}
+
+export async function listChannelPolicies(env: CheckoutOriginEnv, filters: {q: string; mode: string; after: string}) {
+  const result = await requestOrigin(env, 'channel-list', filters);
+  if (!result || !Array.isArray(result.items) || (result.next !== null && typeof result.next !== 'string'))
+    throw new Error('ERP channel stock page unavailable');
+  return { items: result.items as ChannelPolicy[], next: result.next };
+}
+
+export async function saveChannelPolicy(env: CheckoutOriginEnv, policy: Pick<ChannelPolicy, 'item' | 'mode' | 'value' | 'revision'>) {
+  const result = await requestOrigin(env, 'channel-save', policy);
+  if (!result) return null;
+  const saved = result.item as ChannelPolicy | undefined;
+  if (!saved || saved.item !== policy.item || !channelModes.includes(saved.mode) || typeof saved.revision !== 'string')
+    throw new Error('ERP channel stock acknowledgement missing');
+  return saved;
 }
 
 export async function overdueCheckouts(env: CheckoutOriginEnv, after: string) {
