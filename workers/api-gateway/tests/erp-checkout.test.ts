@@ -6,11 +6,12 @@ import webhooks from '../../stripe-service/src/routes/webhooks.routes';
 
 const stubs = vi.hoisted(() => ({
   invoice: vi.fn(), order: vi.fn(), update: vi.fn(), publish: vi.fn(), retrieve: vi.fn(), account: vi.fn(),
-  lookupOrder: vi.fn(),
+  lookupOrder: vi.fn(), sessionUser: vi.fn(),
 }));
 vi.mock('../src/middleware/auth', () => ({
   requireStripeCustomerMiddleware: async (c: any, next: any) => {
-    c.set('user', {userId:'buyer', stripeCustomerId:'cus_test'}); await next();
+    c.set('user', {userId:'buyer', stripeCustomerId:'cus_test', email: 'buyer@example.invalid',
+      role: 'customer', isVerified: true, ...stubs.sessionUser()}); await next();
   },
 }));
 vi.mock('../src/utils/stripe', () => ({createInvoice: stubs.invoice, publishCheckoutInvoice: stubs.publish}));
@@ -40,6 +41,25 @@ it('does not fall back to Shopify checkout when an account is outside the ERP pi
   expect(fetch).not.toHaveBeenCalled();
   expect(stubs.invoice).not.toHaveBeenCalled();
 });
+it.each([
+  ['verified native buyer', 'other@example.invalid', true, 'customer', 409],
+  ['unverified buyer', 'other@example.invalid', false, 'customer', 403],
+  ['unknown buyer', 'third@example.invalid', true, 'customer', 403],
+  ['administrator', 'other@example.invalid', true, 'admin', 403],
+])('checks the server session for the %s before reserving', async (_, email, isVerified, role, status) => {
+  stubs.sessionUser.mockReturnValue({email, isVerified, role});
+  const api = vi.fn(async () => new Response(null,{status:409}));
+  vi.stubGlobal('fetch', api);
+  const response = await checkout.request('/', {method:'POST', body:JSON.stringify({...cart, user_id:'someone-else',customer:'cus_other'})},
+    {...env, ERP_PORTAL_ORDERS_ENABLED:'true', ERP_CHECKOUT_PILOT_EMAIL:'buyer@example.invalid', ERP_CUSTOMER_PROFILE_EMAILS:'other@example.invalid'});
+  expect(response.status).toBe(status);
+  if (status === 409) {
+    expect(api.mock.calls).toHaveLength(1);
+    expect(JSON.parse((api.mock.calls as any)[0][1].body)).toMatchObject({customer:'cus_test', portal:{buyer:'buyer', email}});
+  } else expect(api).not.toHaveBeenCalled();
+  expect(stubs.invoice).not.toHaveBeenCalled();
+});
+
 it('stops checkout before Stripe when the stock move loses', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null,{status:409})));
   expect((await buy()).status).toBe(409);
@@ -167,7 +187,7 @@ it.runIf(Boolean(nativeRunner && nativeCwd)).each([
 
 it('uses only the ERP quote to create and resume a portal invoice', async () => {
   const quote = {product: 'product', price: 'erp_native', cents: 165, quantity: 2, name:'ERP artikel'};
-  const portal = {...env, ERP_PORTAL_ORDERS_ENABLED: 'true'};
+  const portal = {...env, ERP_PORTAL_ORDERS_ENABLED: 'true', ERP_CHECKOUT_PILOT_EMAIL: 'buyer@example.invalid'};
   const api = vi.fn()
     .mockResolvedValueOnce(Response.json({checkout_id:key, quote:[quote], shipping_cents:700}))
     .mockResolvedValueOnce(Response.json({checkout_id:key, invoice:'in_saved'}));

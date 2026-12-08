@@ -11,7 +11,7 @@
  * - Standalone products: Check D1 stock → Create invoice → Stripe payment webhook → Update D1 stock
  */
 
-import { callCheckoutOrigin, CheckoutClosedError, reservePortalOrder, portalOrders } from '@b2b/types';
+import { callCheckoutOrigin, CheckoutClosedError, CustomerProfileError, reservePortalOrder, portalOrders } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
@@ -24,6 +24,7 @@ import {
   getOrderWithItems,
   getInventoryByProductId,
 } from '@b2b/db/operations';
+import { usesErpProfile } from '../utils/erp-profile';
 import { requireStripeCustomerMiddleware } from '../middleware/auth';
 import { createInvoice, publishCheckoutInvoice } from '../utils/stripe';
 import { callService } from '../utils/service-calls';
@@ -229,11 +230,13 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
     }
 
     const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true';
-    if (reserved && ((c.env.ERP_CHECKOUT_PILOT_USER && user.userId !== c.env.ERP_CHECKOUT_PILOT_USER) ||
-        (c.env.ERP_CHECKOUT_PILOT_EMAIL && user.email !== c.env.ERP_CHECKOUT_PILOT_EMAIL))) {
+    const portal = c.env.ERP_PORTAL_ORDERS_ENABLED === 'true';
+    const pilotMatches = (!c.env.ERP_CHECKOUT_PILOT_USER || user.userId === c.env.ERP_CHECKOUT_PILOT_USER) &&
+      (!c.env.ERP_CHECKOUT_PILOT_EMAIL || user.email === c.env.ERP_CHECKOUT_PILOT_EMAIL);
+    const testBuyer = Boolean(c.env.ERP_CHECKOUT_PILOT_EMAIL && pilotMatches) || usesErpProfile(c.env, user.email);
+    if (reserved && (portal ? !(c.env.ENVIRONMENT === 'development' && user.isVerified && user.role === 'customer' && testBuyer) : !pilotMatches)) {
       return c.json({ code: 'invoices/checkout-not-enabled', message: 'Dit account heeft nog geen toegang tot de ERP-checkout.' }, 403);
     }
-    const portal = c.env.ERP_PORTAL_ORDERS_ENABLED === 'true';
     if (portal && !reserved) throw new Error('ERP checkout is required for ERP order history');
     if (reserved) {
       if (!body.checkout_id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(body.checkout_id))
@@ -482,6 +485,9 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       order_id: orderId,
     });
   } catch (error: any) {
+    if (error instanceof CustomerProfileError && error.status === 403) {
+      return c.json({code: 'invoices/checkout-not-enabled', message: 'Dit account heeft nog geen toegang tot de ERP-checkout.'}, 403);
+    }
     if (error instanceof CheckoutClosedError) {
       return c.json({code: 'invoices/checkout-closed', message: 'Deze bestelling is geannuleerd. Probeer opnieuw.'}, 410);
     }

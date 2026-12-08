@@ -14,7 +14,7 @@
  * Maintains exact compatibility with Firebase Functions implementation
  */
 
-import { callCheckoutOrigin } from '@b2b/types';
+import { authorizePortalDraft, callCheckoutOrigin } from '@b2b/types';
 import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice } from './checkout-settlement';
 import { createDb, eq, and } from '@b2b/db';
 import { orders } from '@b2b/db/schema';
@@ -128,6 +128,14 @@ export async function createInvoiceWithItems(
       !Number.isSafeInteger(item.unit_cents) || item.unit_cents! < 0 ||
       !Number.isSafeInteger(item.quantity) || item.quantity < 1))) throw new Error('Invalid ERP order quote');
     const stripe = input.checkout_id ? await checkoutStripeClient(env) : getStripeClient(env);
+    if (input.portal_order && input.checkout_id) {
+      const nativeContact = await authorizePortalDraft(env, input.checkout_id, input.user_id, input.customer_id);
+      if (nativeContact) {
+        const customer = await stripe.customers.retrieve(input.customer_id);
+        if (customer.deleted || customer.livemode || customer.metadata.userId !== input.user_id)
+          throw new Error('Stripe customer does not belong to the authorized test buyer');
+      }
+    }
     const checkoutOptions = (step: string) => input.checkout_id
       ? {idempotencyKey: 'b2b:' + input.checkout_id + ':' + step}
       : undefined;

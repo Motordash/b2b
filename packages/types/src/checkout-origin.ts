@@ -66,12 +66,12 @@ async function requestOrigin(
     headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
   }
   const path = channelAdmin || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
-  const route = action === 'archive-update' || action === 'customer-tax' ? 'bind?view=' + action : path;
+  const route = action === 'archive-update' || action === 'customer-tax' || action === 'authorize-draft' ? 'bind?view=' + action : path;
   const response = await fetch(url.origin + '/checkout/' + route, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
-  if (action === 'customer' && (response.status === 422 || response.status === 403) &&
+  if ((action === 'customer' || action === 'reserve') && (response.status === 422 || response.status === 403) &&
       response.headers.get('content-type')?.includes('application/json')) throw new CustomerProfileError(response.status);
   if (response.status === 409) return null;
   if (channelAdmin && response.status === 422) throw new InvalidChannelPolicy();
@@ -145,6 +145,13 @@ export async function reservePortalOrder(env: CheckoutOriginEnv, payload: Record
   if (typeof result.shipping_cents !== 'number' || !Number.isSafeInteger(result.shipping_cents) || result.shipping_cents < 0)
     throw new Error('ERP checkout postage missing');
   return {invoice: null, quote, shipping: result.shipping_cents};
+}
+
+export async function authorizePortalDraft(env: CheckoutOriginEnv, checkout: string, buyer: string, customer: string) {
+  const result = await requestOrigin(env, 'authorize-draft', {checkout_id: checkout, buyer, customer});
+  if (!result || result.checkout_id !== checkout || result.buyer !== buyer || result.customer !== customer ||
+      typeof result.native_contact !== 'boolean') throw new Error('ERP checkout ownership was not confirmed');
+  return result.native_contact;
 }
 
 export async function portalOrders(env: CheckoutOriginEnv, payload: Record<string, unknown>, admin = false) {

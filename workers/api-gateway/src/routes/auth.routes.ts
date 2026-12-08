@@ -33,6 +33,7 @@ import {
   extractBearerToken,
   type UserClaims,
 } from '../utils/jwt';
+import { usesErpProfile } from '../utils/erp-profile';
 import { hashPassword, verifyPassword, validatePassword, validateEmail } from '../utils/password';
 import { callService } from '../utils/service-calls';
 import { notifyUserRegistered } from '../services/notifications.service';
@@ -91,11 +92,6 @@ function buildUserResponse(user: any) {
     updated_at: user.updated_at,
     ...(user.profile_source && {profile_source: user.profile_source, can_edit_company: user.can_edit_company}),
   };
-}
-
-function usesErpProfile(env: Env, email: string) {
-  return env.ENVIRONMENT === 'development' &&
-    (env.ERP_CUSTOMER_PROFILE_EMAILS || '').split(',').some(entry => entry.trim() === email);
 }
 
 function isErpCustomerPilot(env: Env, email: string) {
