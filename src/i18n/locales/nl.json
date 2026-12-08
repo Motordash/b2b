@@ -426,6 +426,13 @@
   "checkout": {
     "title": "Afrekenen",
     "subtitle": "Voltooi uw B2B-bestelling",
+    "quote": {
+      "loading": "ERPNext berekent je totaal…",
+      "country": "Kies je afleverland om het totaal te zien.",
+      "unavailable": "Prijs of voorraad kan niet worden bevestigd. Controleer je winkelmand.",
+      "destination": "Deze testcheckout ondersteunt levering in België.",
+      "retry": "Opnieuw berekenen"
+    },
     "emptyCart": {
       "title": "Uw winkelwagen is leeg",
       "message": "Voeg producten toe aan uw winkelwagen voordat u doorgaat naar afrekenen.",

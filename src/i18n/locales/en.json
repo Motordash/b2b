@@ -426,6 +426,13 @@
   "checkout": {
     "title": "Checkout",
     "subtitle": "Complete your B2B order",
+    "quote": {
+      "loading": "ERPNext is calculating your total…",
+      "country": "Select a delivery country to see the total.",
+      "unavailable": "We could not confirm the price or stock. Check your basket.",
+      "destination": "This test checkout delivers within Belgium.",
+      "retry": "Recalculate"
+    },
     "emptyCart": {
       "title": "Your cart is empty",
       "message": "Add some products to your cart before proceeding to checkout.",

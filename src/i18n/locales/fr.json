@@ -426,6 +426,13 @@
   "checkout": {
     "title": "Paiement",
     "subtitle": "Finalisez votre commande B2B",
+    "quote": {
+      "loading": "ERPNext calcule le total…",
+      "country": "Choisissez le pays de livraison pour voir le total.",
+      "unavailable": "Le prix ou le stock ne peut pas être confirmé. Vérifiez votre panier.",
+      "destination": "Cette boutique de test livre en Belgique.",
+      "retry": "Recalculer"
+    },
     "emptyCart": {
       "title": "Votre panier est vide",
       "message": "Ajoutez des produits à votre panier avant de passer au paiement.",

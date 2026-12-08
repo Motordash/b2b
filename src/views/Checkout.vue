@@ -361,7 +361,8 @@
             </Transition>
 
             <p v-if="nativeCheckout && !quote" role="status" class="mb-4 text-sm">
-              {{ quoteError || (form.shippingAddress.country ? 'ERPNext berekent je totaal…' : 'Kies je afleverland om het totaal te zien.') }}
+              {{ $t('checkout.quote.' + (quoteError || (form.shippingAddress.country ? 'loading' : 'country'))) }}
+              <button v-if="quoteError === 'unavailable'" type="button" class="ml-1 underline" @click="quoteRefresh++">{{ $t('checkout.quote.retry') }}</button>
             </p>
             <div v-if="quoteReady"
               class="space-y-3 mb-6 bg-gradient-to-br from-gray-50 to-primary-50/30 p-4 rounded-xl border-2 border-gray-200">
@@ -566,6 +567,7 @@ const nativeCheckout = import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true';
 type Totals = { subtotal_cents: number; tax_cents: number; shipping_cents: number; total_cents: number };
 const quote = ref<Totals>();
 const quoteError = ref('');
+const quoteRefresh = ref(0);
 const quoteReady = computed(() => !nativeCheckout || !!quote.value);
 const subtotal = computed(() => nativeCheckout ? (quote.value?.subtotal_cents ?? 0) / 100 : cartStore.subtotal);
 const shipping = computed(() => nativeCheckout ? (quote.value?.shipping_cents ?? 0) / 100 : cartStore.shipping_cost);
@@ -576,7 +578,7 @@ const quoteRequest = computed(() => ({
   lines: cartStore.items.map(item => ({product: item.product_id, price: item.product.stripe_price_id, quantity: item.quantity})),
 }));
 if (nativeCheckout) {
-  watch(quoteRequest, (body, _, onCleanup) => {
+  watch([quoteRequest, quoteRefresh], ([body], _, onCleanup) => {
     quote.value = undefined;
     quoteError.value = '';
     if (!body.country || !body.lines.length) return;
@@ -590,9 +592,7 @@ if (nativeCheckout) {
         const result = await response.json();
         if (!controller.signal.aborted) quote.value = result;
       } catch {
-        if (!controller.signal.aborted) quoteError.value = body.country === 'BE'
-          ? 'Prijs of voorraad kan niet worden bevestigd. Controleer je winkelmand en probeer opnieuw.'
-          : 'Deze testcheckout ondersteunt levering in België.';
+        if (!controller.signal.aborted) quoteError.value = body.country === 'BE' ? 'unavailable' : 'destination';
       }
     }, 200);
     onCleanup(() => { clearTimeout(timer); controller.abort(); });
