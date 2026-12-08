@@ -48,6 +48,7 @@ export const useProductStore = defineStore('products', () => {
 
   // --- State ---
   const products = ref<ProductWithRelations[]>([]);
+  const erpManagedStock = ref(false);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
 
@@ -111,6 +112,7 @@ export const useProductStore = defineStore('products', () => {
       }
 
       const data = await response.json();
+      erpManagedStock.value = data.stock_source === 'erpnext';
 
       // Backend returns: { products, total, limit, offset }
       // Normalize products for frontend use (map images to URLs)
@@ -500,6 +502,7 @@ export const useProductStore = defineStore('products', () => {
   return {
     // State
     products,
+    erpManagedStock,
     isLoading,
     error,
     currentPage,

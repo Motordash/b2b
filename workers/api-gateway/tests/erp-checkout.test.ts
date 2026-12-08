@@ -19,7 +19,7 @@ vi.mock('../../stripe-service/src/utils/stripe.utils', () => ({getStripeClient: 
 })}));
 vi.mock('@b2b/db', () => ({createDb: () => ({})}));
 vi.mock('@b2b/db/operations', () => ({
-  getOrderWithItems: async () => null, getOrderByStripeInvoiceId: async () => stubs.lookupOrder() ?? {id: key, stripe_status: 'open'}, updateOrder: stubs.update,
+  getOrderWithItems: async () => null, getOrderById: async () => null, getOrderByStripeInvoiceId: async () => stubs.lookupOrder() ?? {id: key, stripe_status: 'open'}, updateOrder: stubs.update,
   createOrder: vi.fn(), createCheckoutOrder: stubs.order, createOrderItems: vi.fn(),
 }));
 vi.mock('../src/services/notifications.service', () => ({notifyInvoiceCreated: vi.fn()}));

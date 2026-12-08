@@ -81,7 +81,7 @@
               placeholder="Enter brand name" />
           </div>
           <!-- Shopify Product ID -->
-          <div>
+          <div v-if="!props.erpManagedStock">
             <label for="shopifyProductId" class="block text-sm font-medium text-gray-700 mb-1">Shopify Product
               ID</label>
             <input id="shopifyProductId" v-model="form.shopify_product_id" type="text"
@@ -90,7 +90,7 @@
           </div>
 
           <!-- Shopify Product Search -->
-          <div class="md:col-span-2 border border-gray-200 bg-gray-50 rounded-lg p-4">
+          <div v-if="!props.erpManagedStock" class="md:col-span-2 border border-gray-200 bg-gray-50 rounded-lg p-4">
             <h4 class="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
               <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -198,7 +198,7 @@
           </div>
 
           <!-- Standalone Stock Management (No Shopify Link) -->
-          <div v-if="!form.shopify_variant_id" class="md:col-span-2 border border-green-200 bg-green-50 rounded-lg p-4">
+          <div v-if="!props.erpManagedStock && !form.shopify_variant_id" class="md:col-span-2 border border-green-200 bg-green-50 rounded-lg p-4">
             <h4 class="text-sm font-semibold text-green-900 mb-2 flex items-center gap-2">
               📦 Stock Management
             </h4>
@@ -216,6 +216,10 @@
               💡 To sync stock with Shopify, use the search above to link this product.
             </div>
           </div>
+
+          <p v-if="props.erpManagedStock" class="md:col-span-2 text-sm text-gray-600">
+            Voorraad en Shopify-variantkoppeling komen uit ERPNext. Pas de verkoopverdeling aan onder Stock.
+          </p>
 
           <!-- Part Number -->
           <div>
@@ -393,6 +397,7 @@ import type { ProductWithRelations } from '../../types';
 
 interface Props {
   product?: ProductWithRelations | null;
+  erpManagedStock?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -442,7 +447,7 @@ const standaloneStock = reactive({
 
 // Computed validation for standalone stock
 const standaloneStockError = computed(() => {
-  if (form.shopify_variant_id) return ''; // Only validate when no Shopify link
+  if (props.erpManagedStock || form.shopify_variant_id) return '';
   if (standaloneStock.total_stock < 0) {
     return 'Stock value cannot be negative';
   }
@@ -810,24 +815,16 @@ const submitForm = async () => {
       console.log('[ProductForm] Images not modified, preserving existing images');
     }
 
-    // INVENTORY LOGIC:
-    // - Shopify-linked: Stock comes from Shopify search, stored initially, then webhook updates
-    // - Standalone: Stock is managed locally in D1
-
-    if (enableInventoryLinking.value && form.shopify_variant_id) {
-      // Shopify-linked product: Send Shopify IDs AND initial stock from search
-      // Backend accepts stock on first linkage, then Shopify webhook handles updates
-      productData.shopify_product_id = form.shopify_product_id;
-      productData.shopify_variant_id = form.shopify_variant_id;
-      productData.shopify_inventory_item_id = form.shopify_inventory_item_id;
-      productData.shopify_location_id = form.shopify_location_id;
-      // Send the stock we fetched from Shopify search (displayed to user)
-      productData.stock = shopifyTotalStock.value;
-    } else {
-      // Standalone product: Send stock, but NO Shopify IDs
-      // Stock is managed locally in D1
-      productData.stock = standaloneStock.total_stock;
-      // DO NOT send fake Shopify IDs - this is a standalone product
+    if (!props.erpManagedStock) {
+      if (enableInventoryLinking.value && form.shopify_variant_id) {
+        productData.shopify_product_id = form.shopify_product_id;
+        productData.shopify_variant_id = form.shopify_variant_id;
+        productData.shopify_inventory_item_id = form.shopify_inventory_item_id;
+        productData.shopify_location_id = form.shopify_location_id;
+        productData.stock = shopifyTotalStock.value;
+      } else {
+        productData.stock = standaloneStock.total_stock;
+      }
     }
 
     // Only add optional fields if they have meaningful values

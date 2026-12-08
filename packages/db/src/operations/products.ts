@@ -25,21 +25,21 @@ import type {
 // PRODUCT CRUD
 // ============================================================================
 
+type CatalogProduct = Product & { inventory?: ProductInventory | null };
+
 export async function getProductById(
   db: DbClient,
-  productId: string
-): Promise<Product | undefined> {
-  const result = await db
-    .select({
-      ...getTableColumns(products),
-      inventory: product_inventory,
-    })
+  productId: string,
+  includeInventory = true
+): Promise<CatalogProduct | undefined> {
+  if (!includeInventory) {
+    return db.select().from(products).where(eq(products.id, productId)).get();
+  }
+  return db.select({ ...getTableColumns(products), inventory: product_inventory })
     .from(products)
     .leftJoin(product_inventory, eq(products.id, product_inventory.product_id))
     .where(eq(products.id, productId))
     .get();
-
-  return result as Product | undefined;
 }
 
 export async function getProductByPartNumber(
@@ -80,25 +80,26 @@ export async function getProductByShopifyVariantId(
   return result as Product | undefined;
 }
 
-export async function createProduct(db: DbClient, data: NewProduct): Promise<Product | undefined> {
+export async function createProduct(db: DbClient, data: NewProduct, includeInventory = true): Promise<Product | undefined> {
   await db.insert(products).values(data).run();
-  return getProductById(db, data.id);
+  return getProductById(db, data.id, includeInventory);
 }
 
 export async function updateProduct(
   db: DbClient,
   productId: string,
-  data: Partial<Omit<Product, 'id' | 'created_at'>>
+  data: Partial<Omit<Product, 'id' | 'created_at'>>,
+  includeInventory = true
 ): Promise<Product | undefined> {
   await db
     .update(products)
     .set({ ...data, updated_at: new Date().toISOString() })
     .where(eq(products.id, productId))
     .run();
-  return getProductById(db, productId);
+  return getProductById(db, productId, includeInventory);
 }
 
-export async function deleteProduct(db: DbClient, productId: string): Promise<void> {
+export async function deleteProduct(db: DbClient, productId: string, includeInventory = true): Promise<void> {
   // Delete related data first
   await db.delete(product_images).where(eq(product_images.product_id, productId)).run();
   await db
@@ -107,7 +108,7 @@ export async function deleteProduct(db: DbClient, productId: string): Promise<vo
     .run();
   await db.delete(product_tags).where(eq(product_tags.product_id, productId)).run();
   await db.delete(product_dimensions).where(eq(product_dimensions.product_id, productId)).run();
-  await db.delete(product_inventory).where(eq(product_inventory.product_id, productId)).run();
+  if (includeInventory) await db.delete(product_inventory).where(eq(product_inventory.product_id, productId)).run();
   // Delete product
   await db.delete(products).where(eq(products.id, productId)).run();
 }
@@ -118,6 +119,7 @@ export interface GetProductsOptions {
   search?: string;
   categoryId?: string;
   inStockOnly?: boolean;
+  includeInventory?: boolean;
   productIds?: string[];
   brand?: string;
   minPrice?: number;
@@ -125,7 +127,7 @@ export interface GetProductsOptions {
 }
 
 export interface GetProductsResult {
-  products: Product[];
+  products: CatalogProduct[];
   total: number;
 }
 
@@ -139,6 +141,7 @@ export async function getProducts(
     search,
     categoryId,
     inStockOnly,
+    includeInventory = true,
     productIds,
     brand,
     minPrice,
@@ -187,35 +190,21 @@ export async function getProducts(
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const baseQuery = db
-    .select({
-      ...getTableColumns(products),
-      inventory: product_inventory,
-    })
-    .from(products)
-    .leftJoin(product_inventory, eq(products.id, product_inventory.product_id));
-
+  const query = db.select(includeInventory
+    ? { ...getTableColumns(products), inventory: product_inventory }
+    : getTableColumns(products)).from(products).$dynamic();
+  const count = db.select({ count: sql<number>`count(*)` }).from(products).$dynamic();
+  const catalog = includeInventory || inStockOnly
+    ? query.leftJoin(product_inventory, eq(products.id, product_inventory.product_id))
+    : query;
+  const countQuery = inStockOnly
+    ? count.leftJoin(product_inventory, eq(products.id, product_inventory.product_id))
+    : count;
   const [productsList, countResult] = await Promise.all([
-    whereClause
-      ? baseQuery.where(whereClause).orderBy(desc(products.created_at)).limit(limit).offset(offset)
-      : baseQuery.orderBy(desc(products.created_at)).limit(limit).offset(offset),
-    whereClause
-      ? db
-          .select({ count: sql<number>`count(*)` })
-          .from(products)
-          .leftJoin(product_inventory, eq(products.id, product_inventory.product_id))
-          .where(whereClause)
-          .get()
-      : db
-          .select({ count: sql<number>`count(*)` })
-          .from(products)
-          .get(),
+    catalog.where(whereClause).orderBy(desc(products.created_at)).limit(limit).offset(offset),
+    countQuery.where(whereClause).get(),
   ]);
-
-  return {
-    products: productsList as Product[],
-    total: countResult?.count || 0,
-  };
+  return { products: productsList, total: countResult?.count ?? 0 };
 }
 
 export async function getProductsByIds(db: DbClient, productIds: string[]): Promise<Product[]> {
@@ -234,19 +223,16 @@ export async function getProductsByCategory(
   db: DbClient,
   categoryId: string,
   limit = 50,
-  offset = 0
-): Promise<Product[]> {
-  return db
-    .select({
-      ...getTableColumns(products),
-      inventory: product_inventory,
-    })
-    .from(products)
-    .leftJoin(product_inventory, eq(products.id, product_inventory.product_id))
-    .where(eq(products.category_id, categoryId))
-    .orderBy(desc(products.created_at))
-    .limit(limit)
-    .offset(offset) as unknown as Product[];
+  offset = 0,
+  includeInventory = true
+): Promise<CatalogProduct[]> {
+  const query = db.select(includeInventory
+    ? { ...getTableColumns(products), inventory: product_inventory }
+    : getTableColumns(products)).from(products).$dynamic();
+  const catalog = includeInventory
+    ? query.leftJoin(product_inventory, eq(products.id, product_inventory.product_id))
+    : query;
+  return catalog.where(eq(products.category_id, categoryId)).orderBy(desc(products.created_at)).limit(limit).offset(offset);
 }
 
 export async function getProductsWithInventory(
@@ -458,17 +444,17 @@ export interface ProductWithDetails extends Product {
 
 export async function getProductWithDetails(
   db: DbClient,
-  productId: string
+  productId: string,
+  includeInventory = true
 ): Promise<ProductWithDetails | null> {
-  const product = await getProductById(db, productId);
+  const product = await getProductById(db, productId, includeInventory);
   if (!product) return null;
 
-  const [images, specifications, tagObjects, dimensions, inventory] = await Promise.all([
+  const [images, specifications, tagObjects, dimensions] = await Promise.all([
     getProductImages(db, productId),
     getProductSpecifications(db, productId),
     getProductTags(db, productId),
     getProductDimensions(db, productId),
-    db.select().from(product_inventory).where(eq(product_inventory.product_id, productId)).get(),
   ]);
 
   // Transform tags from objects to strings
@@ -480,7 +466,7 @@ export async function getProductWithDetails(
     specifications,
     tags,
     dimensions: dimensions || null,
-    inventory: inventory || null,
+    inventory: product.inventory ?? null,
   };
 }
 

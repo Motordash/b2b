@@ -87,7 +87,13 @@ export async function checkoutAvailability(env: CheckoutOriginEnv, products?: st
   }
   if (products?.some(product => !stocks.has(product)))
     throw new Error('ERP checkout availability is incomplete');
-  return stocks;
+  const variants = new Map<string, string>();
+  for (const [product, variant] of Object.entries(result.variants ?? {})) {
+    if (!stocks.has(product) || typeof variant !== 'string' || !/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(variant))
+      throw new Error('ERP checkout variant is invalid');
+    variants.set(product, variant.split('/').pop()!);
+  }
+  return { stocks, variants };
 }
 
 export async function listChannelPolicies(env: CheckoutOriginEnv, filters: {q: string; mode: string; after: string}) {

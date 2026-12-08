@@ -56,7 +56,7 @@ function productBatch(body: unknown): string[] {
 }
 
 routes.post('/operator/erpnext-stock', adminMiddleware, async (c) => {
-  if (c.env.ERPNEXT_STOCK_PREVIEW_ENABLED !== 'true')
+  if (c.env.ERP_CHECKOUT_ENABLED === 'true' || c.env.ERPNEXT_STOCK_PREVIEW_ENABLED !== 'true')
     throw new PreviewError('ERPNEXT_STOCK_PREVIEW_DISABLED', 404);
   const key = `erpnext-stock:${c.get('user').userId}`;
   if (!(await c.env.COMMERCE_LIMITER?.limit({ key }))?.success)

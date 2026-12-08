@@ -20,6 +20,7 @@ import {
   createCheckoutOrder,
   createOrderItems,
   getOrdersWithItemsByUserId,
+  getOrderById,
   getOrderWithItems,
   getInventoryByProductId,
 } from '@b2b/db/operations';
@@ -234,7 +235,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
     if (reserved) {
       if (!body.checkout_id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(body.checkout_id))
         return c.json({ message: 'Missing checkout reference' }, 400);
-      const previous = await getOrderWithItems(db, body.checkout_id);
+      const previous = await getOrderById(db, body.checkout_id);
       if (previous) {
         if (previous.user_id !== user.userId || !previous.stripe_invoice_id)
           return c.json({ message: 'Checkout reference is unavailable' }, 409);

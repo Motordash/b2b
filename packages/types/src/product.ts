@@ -15,8 +15,6 @@ import type { ProductInventory } from './inventory';
 /**
  * Product record from D1 database
  *
- * Note: `stock`, `in_stock`, `shopify_product_id`, `shopify_variant_id` columns
- * exist in the table but are DEPRECATED. Always use product_inventory instead.
  * Note: Fields with defaults can be null when returned from D1
  */
 export interface Product {
@@ -41,7 +39,7 @@ export interface Product {
   created_at: ISODateString | null;
   updated_at: ISODateString | null;
 
-  // DEPRECATED: These exist in DB but should NOT be used
+  // Optional fields projected by the catalogue API
   in_stock?: SQLiteBoolean;
   stock?: number | null;
   shopify_product_id?: string | null;
@@ -60,7 +58,7 @@ export interface ProductWithRelations extends Product {
   tags?: string[];
   /** Dimensions */
   dimensions?: ProductDimension | null;
-  /** Inventory (single source of truth for stock) */
+  /** Inventory shown by the catalogue, from ERPNext or the legacy stock source. */
   inventory?: ProductInventory;
 }
 
@@ -231,6 +229,7 @@ export interface ProductFilter extends PaginationParams {
  */
 export interface ProductListResponse {
   products: ProductWithRelations[];
+  stock_source?: 'erpnext' | 'legacy';
   total: number;
   limit: number;
   offset: number;

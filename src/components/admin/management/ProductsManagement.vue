@@ -17,7 +17,7 @@
     </div>
 
     <!-- Add/Edit Product Form -->
-    <ProductForm v-if="showAddForm || editingProduct" :product="editingProduct" @cancel="cancelForm"
+    <ProductForm v-if="showAddForm || editingProduct" :product="editingProduct" :erp-managed-stock="productStore.erpManagedStock" @cancel="cancelForm"
       @save="handleSave" />
 
     <!-- Products List -->

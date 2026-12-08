@@ -86,6 +86,8 @@ app.route('/api/invoices', invoicesRoutes);
 // ============================================================================
 app.use('/api/shopify/*', authMiddleware);
 app.all('/api/shopify/*', async (c) => {
+  if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+    return c.json({ code: 'inventory/erpnext-managed' }, 410);
   const path = c.req.path.replace('/api/shopify', '');
   const url = new URL(c.req.url);
   const queryString = url.search;

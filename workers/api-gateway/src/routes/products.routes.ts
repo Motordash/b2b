@@ -36,11 +36,27 @@ import { generateNextB2BSku, generateNextBarcode } from '../services/product-cod
 
 const products = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
-function projectStock<T extends { id: string; inventory?: { stock: number } | null }>(product: T, stock: number) {
-  const inventory = product.inventory ? { ...product.inventory, stock } : product.inventory;
-  return { ...product, inventory, stock, in_stock: stock > 0 ? 1 : 0 };
+type CatalogRow = { id: string; inventory?: { stock: number } | null };
+
+function projectStock<T extends CatalogRow>(product: T, stock: number) {
+  return { ...product, stock, in_stock: stock > 0 ? 1 : 0 };
 }
 
+function projectErpStock<T extends CatalogRow>(product: T, stock: number, variant?: string) {
+  return {
+    ...projectStock(product, stock),
+    stock_source: 'erpnext',
+    inventory: variant ? { product_id: product.id, stock, shopify_variant_id: variant } : null,
+  };
+}
+
+async function catalogStock<T extends CatalogRow>(env: Env, products: T[], availability?: Awaited<ReturnType<typeof checkoutAvailability>>) {
+  if (env.ERP_CHECKOUT_ENABLED !== 'true')
+    return products.map(product => projectStock(product, product.inventory?.stock ?? 0));
+  if (!products.length) return [];
+  const { stocks, variants } = availability ?? await checkoutAvailability(env, products.map(product => product.id));
+  return products.map(product => projectErpStock(product, stocks.get(product.id) ?? 0, variants.get(product.id)));
+}
 
 function logErpCatalogError(error: unknown) {
   const failure = error instanceof Error ? error : null;
@@ -62,6 +78,7 @@ products.get('/', async (c) => {
   try {
     const db = createDb(c.env.DB);
     const url = new URL(c.req.url);
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
 
     const options: GetProductsOptions = {
       limit: parseInt(url.searchParams.get('limit') || '50'),
@@ -70,6 +87,7 @@ products.get('/', async (c) => {
       categoryId: url.searchParams.get('category_id') || undefined,
       brand: url.searchParams.get('brand') || undefined,
       inStockOnly: url.searchParams.get('in_stock') === 'true',
+      includeInventory: !erp,
     };
 
     const minPrice = url.searchParams.get('min_price');
@@ -78,28 +96,20 @@ products.get('/', async (c) => {
     const maxPrice = url.searchParams.get('max_price');
     if (maxPrice) options.maxPrice = parseFloat(maxPrice);
 
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
     const inStock = erp && options.inStockOnly ? await checkoutAvailability(c.env) : null;
     if (inStock) {
       options.inStockOnly = false;
-      options.productIds = [...inStock].filter(([, qty]) => qty > 0).map(([id]) => id);
+      options.productIds = [...inStock.stocks].filter(([, qty]) => qty > 0).map(([id]) => id);
     }
     const result = await getProducts(db, options);
 
-    const availability = inStock ?? (erp && result.products.length
-      ? await checkoutAvailability(c.env, result.products.map(product => product.id))
-      : null);
     if (erp) c.header('Cache-Control', 'no-store');
-    const productsWithInventory = await Promise.all(result.products.map(async product => {
-      const stock = availability
-        ? availability.get(product.id) ?? 0
-        : (await getInventoryByProductId(db, product.id))?.stock ?? 0;
-      return projectStock(product, stock);
-    }));
+    const productsWithInventory = await catalogStock(c.env, result.products, inStock ?? undefined);
 
     return c.json({
       products: productsWithInventory,
       total: result.total,
+      stock_source: erp ? 'erpnext' : 'legacy',
       limit: options.limit,
       offset: options.offset,
     });
@@ -133,19 +143,10 @@ products.get('/category/:categoryId', async (c) => {
     const limit = parseInt(url.searchParams.get('limit') || '50');
     const offset = parseInt(url.searchParams.get('offset') || '0');
 
-    const productsList = await getProductsByCategory(db, categoryId, limit, offset);
-
     const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
-    const availability = erp && productsList.length
-      ? await checkoutAvailability(c.env, productsList.map(product => product.id))
-      : null;
+    const productsList = await getProductsByCategory(db, categoryId, limit, offset, !erp);
     if (erp) c.header('Cache-Control', 'no-store');
-    const productsWithInventory = await Promise.all(productsList.map(async product => {
-      const stock = availability
-        ? availability.get(product.id) ?? 0
-        : (await getInventoryByProductId(db, product.id))?.stock ?? 0;
-      return projectStock(product, stock);
-    }));
+    const productsWithInventory = await catalogStock(c.env, productsList);
 
     return c.json({
       products: productsWithInventory,
@@ -177,8 +178,8 @@ products.get('/:id', async (c) => {
     const db = createDb(c.env.DB);
     const productId = c.req.param('id');
 
-    // Get full product details including images, specs, tags, dimensions, inventory
-    const product = await getProductWithDetails(db, productId);
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const product = await getProductWithDetails(db, productId, !erp);
 
     if (!product) {
       return c.json(
@@ -190,12 +191,9 @@ products.get('/:id', async (c) => {
       );
     }
 
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
-      const availability = await checkoutAvailability(c.env, [productId]);
-      c.header('Cache-Control', 'no-store');
-      return c.json(projectStock(product, availability.get(productId) ?? 0));
-    }
-    return c.json(projectStock(product, product.inventory?.stock ?? 0));
+    if (erp) c.header('Cache-Control', 'no-store');
+    const [result] = await catalogStock(c.env, [product]);
+    return c.json(result);
   } catch (error: any) {
     if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
       logErpCatalogError(error);
@@ -237,6 +235,7 @@ const requireCatalogAdmin: MiddlewareHandler<{ Bindings: Env; Variables: Context
 products.post('/', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
     const body = await c.req.json();
 
     // Validate required fields
@@ -315,7 +314,6 @@ products.post('/', requireCatalogAdmin, async (c) => {
     }
 
     // Step 2: Create product in D1
-    // Note: shopify_product_id and shopify_variant_id are stored in inventory table (not here)
     const product = await createProduct(db, {
       id: productId,
       name: body.name.trim(),
@@ -335,40 +333,19 @@ products.post('/', requireCatalogAdmin, async (c) => {
       coming_soon: body.coming_soon || 0,
       stripe_product_id: stripeProductId,
       stripe_price_id: stripePriceId,
-    });
+    }, !erp);
 
-    // Step 3: Create inventory record
-    // Check if this product will be linked to Shopify
-    const isShopifyLinked = !!(
-      body.shopify_variant_id &&
-      body.shopify_inventory_item_id &&
-      body.shopify_location_id
-    );
-
-    // IMPORTANT: Use the stock value provided by frontend
-    // For Shopify-linked: frontend sends the stock fetched from Shopify search
-    // For standalone: frontend sends the manually entered stock value
-    // After initial creation, only Shopify webhooks can update stock for linked products
     const initialStock = body.stock ?? 0;
-
-    await upsertInventory(db, {
-      product_id: productId,
-      stock: initialStock,
-      shopify_product_id: body.shopify_product_id || null,
-      shopify_variant_id: body.shopify_variant_id || null,
-      shopify_inventory_item_id: body.shopify_inventory_item_id || null,
-      shopify_location_id: body.shopify_location_id || null,
-      sync_enabled: isShopifyLinked ? 1 : 0, // Auto-enable sync for Shopify-linked products
-    });
-
-    if (isShopifyLinked) {
-      console.log(
-        `[Products] ✅ Created Shopify-linked product ${productId} - stock will sync from Shopify webhook`
-      );
-    } else {
-      console.log(
-        `[Products] ✅ Created standalone product ${productId} with stock: ${initialStock}`
-      );
+    if (!erp) {
+      await upsertInventory(db, {
+        product_id: productId,
+        stock: initialStock,
+        shopify_product_id: body.shopify_product_id || null,
+        shopify_variant_id: body.shopify_variant_id || null,
+        shopify_inventory_item_id: body.shopify_inventory_item_id || null,
+        shopify_location_id: body.shopify_location_id || null,
+        sync_enabled: body.shopify_variant_id && body.shopify_inventory_item_id && body.shopify_location_id ? 1 : 0,
+      });
     }
 
     // Step 4: Handle additional data (images, tags, dimensions)
@@ -397,7 +374,8 @@ products.post('/', requireCatalogAdmin, async (c) => {
       });
     }
 
-    // Get the created inventory record
+    if (!product) throw new Error('Created catalogue entry could not be read');
+    if (erp) return c.json(projectErpStock(product, 0), 201);
     const inventory = await getInventoryByProductId(db, productId);
 
     return c.json(
@@ -435,11 +413,12 @@ products.post('/', requireCatalogAdmin, async (c) => {
 products.patch('/:id', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
     const productId = c.req.param('id');
     const body = await c.req.json();
 
     // Get existing product
-    const existing = await getProductById(db, productId);
+    const existing = await getProductById(db, productId, !erp);
     if (!existing) {
       return c.json(
         {
@@ -548,7 +527,7 @@ products.patch('/:id', requireCatalogAdmin, async (c) => {
       updateData.image_url = imagesToUpdate[0] || null;
     }
 
-    const updated = await updateProduct(db, productId, updateData);
+    const updated = await updateProduct(db, productId, updateData, !erp);
 
     // Update images if provided (only if frontend explicitly sent images)
     if (imagesToUpdate !== undefined && Array.isArray(imagesToUpdate)) {
@@ -608,7 +587,7 @@ products.patch('/:id', requireCatalogAdmin, async (c) => {
       shopifyLocationId ||
       syncEnabled !== undefined;
 
-    if (hasInventoryUpdate) {
+    if (!erp && hasInventoryUpdate) {
       const inventoryData: any = {
         product_id: productId,
       };
@@ -686,7 +665,8 @@ products.patch('/:id', requireCatalogAdmin, async (c) => {
       await upsertInventory(db, inventoryData);
     }
 
-    // Get final inventory
+    if (!updated) throw new Error('Updated catalogue entry could not be read');
+    if (erp) return c.json(projectErpStock(updated, 0));
     const inventory = await getInventoryByProductId(db, productId);
 
     return c.json({
@@ -720,9 +700,10 @@ products.patch('/:id', requireCatalogAdmin, async (c) => {
 products.delete('/:id', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
     const productId = c.req.param('id');
 
-    const existing = await getProductById(db, productId);
+    const existing = await getProductById(db, productId, !erp);
     if (!existing) {
       return c.json(
         {
@@ -749,7 +730,7 @@ products.delete('/:id', requireCatalogAdmin, async (c) => {
     }
 
     // Delete from D1 (cascades related data)
-    await deleteProduct(db, productId);
+    await deleteProduct(db, productId, !erp);
 
     return c.json({ message: 'Product deleted successfully' });
   } catch (error: any) {
