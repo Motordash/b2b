@@ -368,8 +368,17 @@ async function bindCheckoutInvoice(env: Env, stripe: Stripe, invoice: Stripe.Inv
     return {product: line.metadata?.product_id, quantity: line.quantity,
       price: line.price.id, cents: line.price.unit_amount};
   });
-  if (!await callCheckoutOrigin(env, 'bind', {...reference, lines}))
-    throw new Error('ERP refused invoice binding');
+  const shipping = invoiceLines.filter(line => line.metadata?.type === 'shipping');
+  if (shipping.length > 1 || shipping.some(line =>
+    line.currency !== 'eur' || !Number.isSafeInteger(line.amount) || line.amount < 0
+  )) throw new Error('Invalid Stripe checkout shipping');
+
+  const totals = invoice.status === 'open' ? {total_cents: invoice.total} : {};
+  if (invoice.status === 'open' && invoice.amount_due !== invoice.total)
+    throw new Error('Stripe checkout amount due differs from the invoice total');
+  if (!await callCheckoutOrigin(env, 'bind', {
+    ...reference, lines, shipping_cents: shipping[0]?.amount ?? 0, ...totals,
+  })) throw new Error('ERP refused invoice binding');
   return invoiceLines;
 }
 
@@ -384,12 +393,12 @@ export async function publishCheckoutInvoice(env: Env, invoiceId: string, checko
     throw new Error('ERP checkout invoice does not match the saved order');
 
   if (invoice.status === 'draft') {
-    await bindCheckoutInvoice(env, stripe, invoice);
     invoice = await stripe.invoices.finalizeInvoice(invoice.id, {auto_advance: false},
       {idempotencyKey: 'b2b:' + checkoutId + ':finalize'});
   }
   if (invoice.status !== 'open' && invoice.status !== 'paid')
     throw new Error('ERP checkout invoice is not payable');
+  if (invoice.status === 'open') await bindCheckoutInvoice(env, stripe, invoice);
   const hostedUrl = invoice.hosted_invoice_url;
   if (!hostedUrl) throw new Error('Stripe payment link missing');
 
