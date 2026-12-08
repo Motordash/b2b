@@ -135,7 +135,10 @@ async function save() {
     const response = await auth.authenticatedFetch(endpoint, {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
     });
-    if (response.status === 409) throw new Error('Het artikel is intussen gewijzigd. Heropen het vanuit de vernieuwde lijst.');
+    if (response.status === 409) {
+      await load();
+      throw new Error('Het artikel is intussen gewijzigd. Heropen het vanuit de vernieuwde lijst.');
+    }
     if (response.status === 422) throw new Error('Controleer de artikelgegevens en de B2B-prijs.');
     if (!response.ok) throw new Error('Opslaan kon niet worden bevestigd. Probeer opnieuw met hetzelfde formulier.');
     const saved = await response.json();
