@@ -166,6 +166,8 @@
               <h3 class="text-lg font-medium text-gray-900">User Details</h3>
               <p class="text-sm text-gray-500">View and manage user information</p>
             </div>
+            <button v-if="selectedUser.profile_source === 'erpnext' && !editingProfile" class="ml-auto mr-4 font-semibold text-primary-700"
+              @click="editingProfile = true">{{ $t('common.actions.edit') }}</button>
             <button class="text-gray-400 hover:text-gray-600" @click="closeModal">
               <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -174,7 +176,9 @@
           </div>
 
           <!-- User Information -->
-          <div class="mt-6 space-y-6">
+          <NativeProfileEditor v-if="editingProfile" class="mt-6" :profile="selectedUser" :edit-company="true"
+            :save="saveCompanyProfile" @close="editingProfile = false" />
+          <div v-else class="mt-6 space-y-6">
             <!-- Personal Information -->
             <div>
               <h4 class="text-md font-medium text-gray-900 mb-3">Personal Information</h4>
@@ -435,6 +439,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import NativeProfileEditor from '../../NativeProfileEditor.vue';
 import { useAuthStore } from '../../../stores/auth';
 import type { UserProfile } from '../../../types';
 
@@ -442,6 +447,13 @@ const authStore = useAuthStore();
 const loading = ref(false);
 const allUsers = ref<UserProfile[]>([]);
 const selectedUser = ref<UserProfile | null>(null);
+const editingProfile = ref(false);
+async function saveCompanyProfile(fields: Record<string, string>) {
+  const id = selectedUser.value!.id;
+  const updated = await authStore.updateCompanyProfile(id, fields);
+  allUsers.value = allUsers.value.map(user => user.id === id ? updated : user);
+  if (selectedUser.value?.id === id) selectedUser.value = updated;
+}
 const confirmationModal = ref({
   show: false,
   type: '' as 'verify' | 'unverify' | 'activate' | 'deactivate',
@@ -535,6 +547,7 @@ const viewUserDetails = (user: UserProfile) => {
 };
 
 const closeModal = () => {
+  editingProfile.value = false;
   selectedUser.value = null;
 };
 

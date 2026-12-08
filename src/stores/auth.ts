@@ -672,6 +672,15 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
+  const updateCompanyProfile = async (id: string, fields: Record<string, string>): Promise<UserProfile> => {
+    if (!isAdmin.value) throw new Error('Administrator required');
+    const response = await authenticatedFetch(`${VITE_API_GATEWAY_URL}/admin/users/${encodeURIComponent(id)}`, {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(fields),
+    });
+    if (!response.ok) throw new Error('Could not update ERP profile');
+    return (await response.json()).user;
+  };
+
   /**
    * Update user verification status (admin only)
    * This calls the admin orchestration endpoint which verifies the user and sends an email
@@ -864,6 +873,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     // Admin methods
     getAllUsers,
+    updateCompanyProfile,
     updateUserVerification,
     updateUserStatus,
   };

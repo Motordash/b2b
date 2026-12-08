@@ -1,4 +1,4 @@
-import { eq, like, or, sql, desc } from 'drizzle-orm';
+import { eq, like, or, and, inArray, notInArray, sql, desc } from 'drizzle-orm';
 import { users } from '../schema';
 import type { DbClient } from '../db';
 import type { NewUser, User, UserWithPassword } from '../types';
@@ -109,6 +109,7 @@ export interface GetUsersOptions {
   limit?: number;
   offset?: number;
   search?: string;
+  nativeSearch?: { accounts: string[]; matches: string[] };
 }
 
 export interface GetUsersResult {
@@ -130,12 +131,15 @@ export async function getUsers(
 
   if (search) {
     const searchPattern = `%${search}%`;
-    const searchCondition = or(
-      like(users.email, searchPattern),
+    const businessFields = or(
       like(users.company_name, searchPattern),
       like(users.first_name, searchPattern),
       like(users.last_name, searchPattern)
     );
+    const native = options.nativeSearch;
+    const searchCondition = or(like(users.email, searchPattern),
+      native?.accounts.length ? and(notInArray(users.id, native.accounts), businessFields) : businessFields,
+      native?.matches.length ? inArray(users.id, native.matches) : undefined);
     query = query.where(searchCondition);
     countQuery = countQuery.where(searchCondition);
   }

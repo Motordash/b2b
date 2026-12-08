@@ -60,7 +60,7 @@ async function requestOrigin(
     headers['CF-Access-Client-Id'] = env.ERPNEXT_ACCESS_CLIENT_ID;
     headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
   }
-  const channelAdmin = action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
+  const channelAdmin = action === 'admin-profile' || action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
   if (channelAdmin) {
     if (!env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN) throw new Error('ERP checkout channel access missing');
     headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
@@ -71,7 +71,7 @@ async function requestOrigin(
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
-  if ((action === 'customer' || action === 'reserve' || action === 'order-quote') && (response.status === 422 || response.status === 403) &&
+  if ((action === 'customer' || action === 'admin-profile' || action === 'reserve' || action === 'order-quote') && (response.status === 422 || response.status === 403) &&
       response.headers.get('content-type')?.includes('application/json')) throw new CustomerProfileError(response.status);
   if (response.status === 409) return null;
   if (channelAdmin && response.status === 422) throw new InvalidChannelPolicy();
@@ -209,9 +209,12 @@ export async function provisionCheckoutCustomer(
     postal_code: string;
     city: string;
     country: string;
-  }, operation?: { action: 'read' | 'update'; fields?: Record<string, string> },
+  }, operation?: { action: 'read' | 'update' | 'admin-update'; fields?: Record<string, string> },
 ) {
-  const result = await requestOrigin(env, 'customer', { ...customer, ...operation });
+  const admin = operation?.action === 'admin-update';
+  const result = await requestOrigin(env, admin ? 'admin-profile' : 'customer', {
+    ...customer, ...operation, ...(admin && {action:'update'}),
+  });
   if (!result || result.user_id !== customer.user_id || typeof result.customer !== 'string' || !result.customer)
     throw new Error('ERP customer acknowledgement missing');
   return result.profile as Record<string, unknown> | undefined;

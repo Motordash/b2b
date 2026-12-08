@@ -7,11 +7,13 @@
 
 import { Hono } from 'hono';
 import type { Env } from '../../types';
-import type { EmailQueueMessage } from '@b2b/types';
+import { CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
+import { buildUserResponse, ensureErpCustomer, profileEmails, usesErpProfile } from '../../utils/erp-profile';
 import { adminMiddleware, type AuthenticatedUser } from '../../middleware/auth';
 import { createDb } from '@b2b/db';
 import {
   getUsers,
+  getUserByEmail,
   getUserById,
   updateUser,
   verifyUser,
@@ -44,32 +46,26 @@ admin.get('/users', async (c) => {
     const db = createDb(c.env.DB);
     const offset = (page - 1) * limit;
 
-    const result = await getUsers(db, { limit, offset, search });
-
-    // Map users to response format (exclude password_hash)
-    const usersResponse = result.users.map((user) => ({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      company_name: user.company_name,
-      first_name: user.first_name,
-      last_name: user.last_name,
-      phone: user.phone,
-      btw_number: user.btw_number,
-      btw_verified_name: user.btw_verified_name,
-      btw_verified_address: user.btw_verified_address,
-      btw_verified_at: user.btw_verified_at,
-      btw_number_validated: user.btw_number_validated,
-      stripe_customer_id: user.stripe_customer_id,
-      is_active: user.is_active,
-      is_verified: user.is_verified,
-      address_street: user.address_street,
-      address_house_number: user.address_house_number,
-      address_city: user.address_city,
-      address_postal_code: user.address_postal_code,
-      address_country: user.address_country,
-      created_at: user.created_at,
-      updated_at: user.updated_at,
+    const native = new Map<string, User>();
+    if (search) {
+      // Only the configured cohort needs native names for inclusion in the paginated search.
+      await Promise.all(profileEmails(c.env).map(async email => {
+        const account = await getUserByEmail(db, email);
+        if (!account) return;
+        await ensureErpCustomer(c.env, account, {action:'admin-read'});
+        native.set(account.id, account);
+      }));
+    }
+    const term = search.toLowerCase();
+    const matches = [...native.values()].filter(account =>
+      [account.company_name, account.first_name, account.last_name].some(value => value?.toLowerCase().includes(term)));
+    const result = await getUsers(db, {limit, offset, search,
+      nativeSearch: {accounts:[...native.keys()], matches:matches.map(account => account.id)}});
+    const usersResponse = await Promise.all(result.users.map(async user => {
+      const current = native.get(user.id) || user;
+      if (!native.has(user.id) && usesErpProfile(c.env, user.email))
+        await ensureErpCustomer(c.env, current, {action:'admin-read'});
+      return buildUserResponse(current);
     }));
 
     console.log('✅ [Admin] Users list fetched:', result.total, 'total users');
@@ -119,27 +115,8 @@ admin.get('/users/:userId', async (c) => {
       );
     }
 
-    // Map to response format (exclude password_hash)
-    const userResponse = {
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      company_name: user.company_name,
-      first_name: user.first_name,
-      last_name: user.last_name,
-      phone: user.phone,
-      btw_number: user.btw_number,
-      stripe_customer_id: user.stripe_customer_id,
-      is_active: user.is_active,
-      is_verified: user.is_verified,
-      address_street: user.address_street,
-      address_house_number: user.address_house_number,
-      address_city: user.address_city,
-      address_postal_code: user.address_postal_code,
-      address_country: user.address_country,
-      created_at: user.created_at,
-      updated_at: user.updated_at,
-    };
+    if (usesErpProfile(c.env, user.email)) await ensureErpCustomer(c.env, user, {action:'admin-read'});
+    const userResponse = buildUserResponse(user);
 
     console.log('✅ [Admin] User details fetched for:', user.email);
 
@@ -201,39 +178,36 @@ admin.put('/users/:userId', async (c) => {
     if (body.is_active !== undefined) updateData.is_active = body.is_active;
     if (body.is_verified !== undefined) updateData.is_verified = body.is_verified;
 
-    const updatedUser = await updateUser(db, userId, updateData);
-
-    if (!updatedUser) {
-      return c.json(
-        {
-          error: 'Failed to update user',
-          code: 'admin/update-failed',
-        },
-        500
-      );
+    let updatedUser;
+    if (usesErpProfile(c.env, existingUser.email)) {
+      const accountKeys = ['is_active', 'is_verified', 'role'];
+      const keys = Object.keys(updateData);
+      const accountChange = keys.some(key => accountKeys.includes(key));
+      const profileChange = keys.some(key => !accountKeys.includes(key));
+      if (accountChange && profileChange)
+        return c.json({code:'admin/mixed-profile-update', message:'Sla accountstatus en bedrijfsgegevens afzonderlijk op.'}, 422);
+      if (accountChange) {
+        const saved = await updateUser(db, userId, updateData);
+        if (!saved) throw new Error('Account update failed');
+        try {
+          await ensureErpCustomer(c.env, saved, {action:'admin-read'});
+        } catch {
+          // A successful revocation must still be acknowledged during an ERP outage.
+          const {id, email, role, is_active, is_verified, updated_at} = saved;
+          return c.json({message:'Account updated successfully', profile_unavailable:true,
+            user:{id, email, role, is_active, is_verified, updated_at}});
+        }
+        updatedUser = saved;
+      } else {
+        await ensureErpCustomer(c.env, existingUser, profileChange
+          ? {action:'admin-update', fields:updateData} : {action:'admin-read'});
+        updatedUser = existingUser;
+      }
+    } else {
+      updatedUser = await updateUser(db, userId, updateData);
+      if (!updatedUser) throw new Error('Account update failed');
     }
-
-    // Map to response format (exclude password_hash)
-    const userResponse = {
-      id: updatedUser.id,
-      email: updatedUser.email,
-      role: updatedUser.role,
-      company_name: updatedUser.company_name,
-      first_name: updatedUser.first_name,
-      last_name: updatedUser.last_name,
-      phone: updatedUser.phone,
-      btw_number: updatedUser.btw_number,
-      stripe_customer_id: updatedUser.stripe_customer_id,
-      is_active: updatedUser.is_active,
-      is_verified: updatedUser.is_verified,
-      address_street: updatedUser.address_street,
-      address_house_number: updatedUser.address_house_number,
-      address_city: updatedUser.address_city,
-      address_postal_code: updatedUser.address_postal_code,
-      address_country: updatedUser.address_country,
-      created_at: updatedUser.created_at,
-      updated_at: updatedUser.updated_at,
-    };
+    const userResponse = buildUserResponse(updatedUser);
 
     console.log('✅ [Admin] User updated:', updatedUser.email);
 
@@ -242,6 +216,7 @@ admin.put('/users/:userId', async (c) => {
       user: userResponse,
     });
   } catch (error: any) {
+    if (error instanceof CustomerProfileError) return c.json({code:'admin/profile-rejected'}, error.status);
     console.error('❌ [Admin] Error updating user:', error);
     return c.json(
       {
