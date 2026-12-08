@@ -58,3 +58,26 @@ export async function callCheckoutOrigin(
     throw new Error('ERP checkout acknowledgement missing');
   return true;
 }
+
+
+export async function provisionCheckoutCustomer(
+  env: CheckoutOriginEnv, customer: {
+    user_id: string;
+    stripe_customer_id: string;
+    company_name: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    phone: string | null;
+    tax_id: string;
+    street: string;
+    house_number: string;
+    postal_code: string;
+    city: string;
+    country: string;
+  },
+) {
+  const result = await requestOrigin(env, 'customer', customer);
+  if (!result || result.user_id !== customer.user_id || typeof result.customer !== 'string' || !result.customer)
+    throw new Error('ERP customer acknowledgement missing');
+}

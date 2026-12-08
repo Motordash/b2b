@@ -23,7 +23,8 @@ import {
   deleteUserPasswordResetTokens,
 } from '@b2b/db/operations';
 import type { Env } from '../types';
-import type { EmailQueueMessage } from '@b2b/types';
+import { provisionCheckoutCustomer, type EmailQueueMessage } from '@b2b/types';
+import type { UserWithPassword } from '@b2b/db';
 import {
   createAccessToken,
   createRefreshToken,
@@ -89,6 +90,30 @@ function buildUserResponse(user: any) {
     created_at: user.created_at,
     updated_at: user.updated_at,
   };
+}
+
+function isErpCustomerPilot(env: Env, email: string) {
+  return env.ENVIRONMENT === 'development' && email === env.ERP_CUSTOMER_PILOT_EMAIL;
+}
+
+async function ensureErpCustomer(env: Env, user: UserWithPassword) {
+  if (!isErpCustomerPilot(env, user.email) || user.role !== 'customer') return;
+  if (!user.stripe_customer_id) throw new Error('Stripe customer acknowledgement missing');
+  await provisionCheckoutCustomer(env, {
+    user_id: user.id,
+    stripe_customer_id: user.stripe_customer_id,
+    company_name: user.company_name,
+    first_name: user.first_name,
+    last_name: user.last_name,
+    email: user.email,
+    phone: user.phone,
+    tax_id: user.btw_number,
+    street: user.address_street,
+    house_number: user.address_house_number,
+    postal_code: user.address_postal_code,
+    city: user.address_city,
+    country: user.address_country,
+  });
 }
 
 // ============================================================================
@@ -248,6 +273,17 @@ auth.post('/register', async (c) => {
       );
     }
 
+    const userWithStripe = { ...user, stripe_customer_id: stripeCustomerId };
+    try {
+      await ensureErpCustomer(c.env, userWithStripe);
+    } catch {
+      console.error('[Auth] ERP customer setup pending', {userId});
+      return c.json({
+        code: 'auth/erp-customer-pending',
+        message: 'Your account was saved. Sign in to retry setting up your ERP customer.',
+      }, 503);
+    }
+
     // Create session
     const sessionId = crypto.randomUUID();
     const now = new Date();
@@ -263,7 +299,6 @@ auth.post('/register', async (c) => {
     });
 
     // Generate tokens - include stripeCustomerId from Stripe creation
-    const userWithStripe = { ...user, stripe_customer_id: stripeCustomerId };
     const userClaims = buildUserClaims(userWithStripe);
     const accessToken = await createAccessToken(
       userClaims,
@@ -278,7 +313,8 @@ auth.post('/register', async (c) => {
       REFRESH_TOKEN_TTL
     );
 
-    if (c.env.ENVIRONMENT === 'development' && user.email === c.env.ERP_CHECKOUT_PILOT_EMAIL) {
+    if (c.env.ENVIRONMENT === 'development' &&
+        (user.email === c.env.ERP_CHECKOUT_PILOT_EMAIL || isErpCustomerPilot(c.env, user.email))) {
       return c.json({accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL, user: buildUserResponse(userWithStripe)});
     }
 
@@ -377,6 +413,16 @@ auth.post('/login', async (c) => {
         },
         403
       );
+    }
+
+    try {
+      await ensureErpCustomer(c.env, user);
+    } catch {
+      console.error('[Auth] ERP customer setup pending', {userId: user.id});
+      return c.json({
+        code: 'auth/erp-customer-pending',
+        message: 'Your ERP customer is temporarily unavailable. Please try signing in again.',
+      }, 503);
     }
 
     // Create session
