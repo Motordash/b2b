@@ -297,6 +297,8 @@
     }
   },
   "profile": {
+    "countryCode": "Code pays (ex. BE)",
+    "editError": "Vérifiez les données et réessayez.",
     "header": {
       "title": "Compte",
       "subtitle": "Gérez votre profil et les paramètres de votre compte"

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import auth from '../src/routes/auth.routes';
 
 const stubs = vi.hoisted(() => ({
-  getUserByEmail: vi.fn(),
+  getUserByEmail: vi.fn(), getUserById: vi.fn(), getSessionById: vi.fn(),
   createUser: vi.fn(),
   updateUser: vi.fn(),
   deleteUserById: vi.fn(),
@@ -20,6 +20,7 @@ vi.mock('../src/utils/password', () => ({
   verifyPassword: stubs.verifyPassword,
 }));
 vi.mock('../src/utils/jwt', () => ({
+  extractBearerToken: () => 'fixture', verifyAccessToken: () => ({uid:'account-1',sessionId:'session'}),
   createAccessToken: () => 'test-access-token',
   createRefreshToken: () => 'test-refresh-token',
 }));
@@ -86,4 +87,28 @@ it('keeps the existing Stripe customer after ERP downtime and retries only ERP o
   expect(provision).toHaveBeenCalledTimes(2);
   expect(stubs.stripe).toHaveBeenCalledOnce();
   expect(stubs.createSession).toHaveBeenCalledOnce();
+});
+
+it('derives profile identity from the authenticated account and sends edits only to ERP', async () => {
+  const account = { ...profile, id:'account-1', stripe_customer_id:'cus_native', role:'customer', is_active:1 };
+  stubs.getUserById.mockResolvedValue(account);
+  stubs.getSessionById.mockResolvedValue({user_id:account.id, expires_at:'2099-01-01'});
+  const request = vi.fn(async (_url, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    expect(body.user_id).toBe(account.id);
+    expect(body.stripe_customer_id).toBe(account.stripe_customer_id);
+    expect(body.fields).toEqual({address_city:'Brugge'});
+    return Response.json({user_id:account.id,customer:'ERP-A',profile:{
+      profile_source:'erpnext',can_edit_company:true,address_city:'Brugge',role:'admin',
+    }});
+  });
+  vi.stubGlobal('fetch',request);
+  const response = await auth.request('/profile', {method:'PATCH', headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},
+    body:JSON.stringify({user_id:'foreign',stripe_customer_id:'cus_foreign',address:{city:'Brugge'}})}, {...env,ERP_CUSTOMER_PROFILE_EMAILS:email});
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({user:{role:'customer',address_city:'Brugge',profile_source:'erpnext'}});
+  expect(stubs.updateUser).not.toHaveBeenCalled();
+  stubs.getSessionById.mockResolvedValue({user_id:'foreign',expires_at:'2099-01-01'});
+  expect((await auth.request('/profile', {headers:{Authorization:'Bearer fixture'}},{...env,ERP_CUSTOMER_PROFILE_EMAILS:email})).status).toBe(401);
+  expect(request).toHaveBeenCalledTimes(1);
 });

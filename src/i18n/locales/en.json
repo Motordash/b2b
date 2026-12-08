@@ -297,6 +297,8 @@
     }
   },
   "profile": {
+    "countryCode": "Country code (e.g. BE)",
+    "editError": "Check the details and try again.",
     "header": {
       "title": "Account",
       "subtitle": "Manage your profile and account settings"

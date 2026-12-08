@@ -10,6 +10,7 @@ import Stripe from 'stripe';
 // ============================================================================
 
 export interface Env extends CheckoutOriginEnv {
+  ERP_CUSTOMER_VAT_ENABLED?: string;
   ERP_CHECKOUT_SWEEP_ENABLED?: string;
   ERP_PORTAL_ARCHIVE_SYNC_ENABLED?: string;
   ERP_CHECKOUT_STRIPE_ACCOUNT?: string;

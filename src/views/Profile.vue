@@ -16,12 +16,25 @@
                 <h2 class="text-xl font-bold text-gray-900">
                   {{ $t('profile.sections.profileInfo') }}
                 </h2>
+                <button v-if="authStore.userProfile?.profile_source === 'erpnext' && !editing"
+                  class="font-semibold text-primary-700" @click="editProfile">{{ $t('common.actions.edit') }}</button>
               </div>
             </div>
 
             <div class="px-6 py-8">
+              <form v-if="editing" class="grid gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
+                <label v-for="field in editable" :key="field.key" class="grid gap-1 text-sm font-medium">
+                  {{ $t(field.label) }}
+                  <input v-model="draft[field.key]" class="rounded-lg border border-gray-300 p-2" maxlength="140">
+                </label>
+                <p v-if="error" role="alert" class="sm:col-span-2 text-red-700">{{ error }}</p>
+                <div class="sm:col-span-2 flex gap-4">
+                  <button :disabled="saving" class="rounded bg-primary-700 px-4 py-2 text-white">{{ $t('common.actions.save') }}</button>
+                  <button type="button" :disabled="saving" @click="editing = false">{{ $t('common.actions.cancel') }}</button>
+                </div>
+              </form>
               <!-- Read-only Profile Display -->
-              <div class="space-y-8">
+              <div v-else class="space-y-8">
                 <!-- Personal Information -->
                 <div>
                   <h3 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">
@@ -289,10 +302,51 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '../stores/auth';
 
 const authStore = useAuthStore();
+
+const { t } = useI18n();
+const editing = ref(false);
+const saving = ref(false);
+const error = ref('');
+const draft = ref<Record<string, string>>({});
+const fields = [
+  {key: 'first_name', label: 'auth.firstName'}, {key: 'last_name', label: 'auth.lastName'}, {key: 'phone', label: 'auth.phone'},
+  {key: 'company_name', label: 'auth.companyName'}, {key: 'btw_number', label: 'profile.fields.btwNumber'},
+  {key: 'address_street', label: 'auth.street'}, {key: 'address_house_number', label: 'auth.houseNumber'},
+  {key: 'address_city', label: 'auth.city'}, {key: 'address_postal_code', label: 'auth.postalCode'},
+  {key: 'address_country', label: 'profile.countryCode'},
+] as const;
+const editable = computed(() => fields.filter(field => authStore.userProfile?.can_edit_company ||
+  ['first_name', 'last_name', 'phone'].includes(field.key)));
+function editProfile() {
+  draft.value = Object.fromEntries(editable.value.map(({key}) => [key, authStore.userProfile?.[key] || '']));
+  error.value = '';
+  editing.value = true;
+}
+async function saveProfile() {
+  const values: Record<string, unknown> = {};
+  const address: Record<string, string> = {};
+  for (const {key} of editable.value) {
+    if (draft.value[key] === (authStore.userProfile?.[key] || '')) continue;
+    if (key.startsWith('address_')) address[key.slice(8)] = draft.value[key];
+    else values[key] = draft.value[key];
+  }
+  if (Object.keys(address).length) values.address = address;
+  saving.value = true;
+  error.value = '';
+  try {
+    await authStore.loadProfile(values);
+    editing.value = false;
+  } catch {
+    error.value = t('profile.editError');
+  } finally {
+    saving.value = false;
+  }
+}
 
 const formatDate = (dateString?: string) => {
   if (!dateString) return 'N/A';
@@ -311,7 +365,9 @@ const formatDate = (dateString?: string) => {
 
 // Make sure user profile is loaded
 onMounted(() => {
-  if (!authStore.userProfile && authStore.user) {
+  if (authStore.userProfile?.profile_source === 'erpnext') {
+    void authStore.loadProfile().catch(() => undefined);
+  } else if (!authStore.userProfile && authStore.user) {
     // Try to reload user profile if not available
     authStore.initAuth();
   }

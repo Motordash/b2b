@@ -11,6 +11,10 @@ export class CheckoutClosedError extends Error {}
 
 export class InvalidChannelPolicy extends Error {}
 
+export class CustomerProfileError extends Error {
+  constructor(public readonly status: 403 | 422) { super('ERP customer profile update rejected'); }
+}
+
 export const channelModes = ['B2C_ONLY', 'SHARED', 'B2B_PERCENT', 'B2B_UNITS'] as const;
 export type ChannelMode = (typeof channelModes)[number];
 
@@ -62,11 +66,13 @@ async function requestOrigin(
     headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
   }
   const path = channelAdmin || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
-  const route = action === 'archive-update' ? 'bind?view=archive-update' : path;
+  const route = action === 'archive-update' || action === 'customer-tax' ? 'bind?view=' + action : path;
   const response = await fetch(url.origin + '/checkout/' + route, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
+  if (action === 'customer' && (response.status === 422 || response.status === 403) &&
+      response.headers.get('content-type')?.includes('application/json')) throw new CustomerProfileError(response.status);
   if (response.status === 409) return null;
   if (channelAdmin && response.status === 422) throw new InvalidChannelPolicy();
   if (action === 'reserve' && response.status === 410) throw new CheckoutClosedError('Checkout is closed');
@@ -200,4 +206,11 @@ export async function requestErpCatalog(
   data: Record<string, unknown>,
 ) {
   return requestOrigin(env, action, data);
+}
+
+
+export async function syncErpCustomerVat(env: CheckoutOriginEnv, data: Record<string, unknown>) {
+  const result = await requestOrigin(env, 'customer-tax', data);
+  if (typeof result?.handled !== 'boolean') throw new Error('ERP VAT acknowledgement missing');
+  return result.handled;
 }

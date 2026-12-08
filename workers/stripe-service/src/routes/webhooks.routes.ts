@@ -18,6 +18,7 @@
 
 import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice, syncHistoricalInvoice } from '../services/checkout-settlement';
 import { Hono } from 'hono';
+import { syncErpCustomerVat } from '@b2b/types';
 import Stripe from 'stripe';
 import { createDb, eq } from '@b2b/db';
 import * as schema from '@b2b/db/schema';
@@ -84,6 +85,36 @@ webhooks.post('/', async (c) => {
         }
       }
       return c.json({ received: true });
+    }
+
+    if (c.env.ENVIRONMENT === 'development' && c.env.ERP_CUSTOMER_VAT_ENABLED === 'true' &&
+        ['customer.tax_id.created', 'customer.tax_id.updated', 'customer.tax_id.deleted'].includes(event.type)) {
+      if (event.livemode) return c.json({error: 'Unexpected live tax event'}, 400);
+      const eventTax = event.data.object as Stripe.TaxId;
+      if (eventTax.type === 'eu_vat' && typeof eventTax.customer === 'string') {
+        try {
+          const sandbox = await checkoutStripeClient(c.env);
+          let tax = eventTax;
+          let deleted = event.type === 'customer.tax_id.deleted';
+          if (!deleted) {
+            try { tax = await sandbox.customers.retrieveTaxId(eventTax.customer, eventTax.id); }
+            catch (err) {
+              if (!(err instanceof Stripe.errors.StripeInvalidRequestError && err.code === 'resource_missing')) throw err;
+              deleted = true;
+            }
+          }
+          if (tax.customer !== eventTax.customer || tax.id !== eventTax.id || tax.type !== 'eu_vat')
+            throw new Error('Stripe tax identity mismatch');
+          const handled = await syncErpCustomerVat(c.env, {
+            stripe_customer_id: eventTax.customer, tax_record: tax.id, tax_number: tax.value,
+            state: deleted ? 'deleted' : tax.verification?.status || 'pending',
+            verified_name: tax.verification?.verified_name, verified_address: tax.verification?.verified_address,
+          });
+          if (handled) return c.json({received: true});
+        } catch {
+          return c.json({error: 'Retry ERP customer tax verification'}, 503);
+        }
+      }
     }
 
     // Check if we've already processed this event (idempotency)

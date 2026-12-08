@@ -209,6 +209,7 @@ export const useAuthStore = defineStore('auth', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken.value}`,
         },
         body: JSON.stringify({ accessToken: accessToken.value }),
       });
@@ -818,6 +819,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
+  async function loadProfile(changes?: Record<string, unknown>) {
+    const response = await authenticatedFetch(`${VITE_API_GATEWAY_URL}/auth/profile`, changes ? {
+      method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changes),
+    } : {});
+    if (!response.ok) throw new Error(t('profile.editError'));
+    const {user} = await response.json() as {user: UserProfile};
+    userProfile.value = user;
+    localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(user));
+    return user;
+  }
+
   return {
     // State
     accessToken: computed(() => accessToken.value),
@@ -846,6 +858,7 @@ export const useAuthStore = defineStore('auth', () => {
     validateToken,
     refreshAccessToken,
     authenticatedFetch,
+    loadProfile,
     isTokenValid,
     clearError,
 

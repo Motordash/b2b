@@ -297,6 +297,8 @@
     }
   },
   "profile": {
+    "countryCode": "Landcode (bv. BE)",
+    "editError": "Controleer de gegevens en probeer opnieuw.",
     "header": {
       "title": "Account",
       "subtitle": "Beheer uw profiel en accountinstellingen"

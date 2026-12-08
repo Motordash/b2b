@@ -297,6 +297,8 @@
     }
   },
   "profile": {
+    "countryCode": "Ländercode (z. B. BE)",
+    "editError": "Bitte prüfen Sie die Angaben und versuchen Sie es erneut.",
     "header": {
       "title": "Konto",
       "subtitle": "Verwalten Sie Ihr Profil und Ihre Kontoeinstellungen"

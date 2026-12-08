@@ -23,7 +23,7 @@ import {
   deleteUserPasswordResetTokens,
 } from '@b2b/db/operations';
 import type { Env } from '../types';
-import { provisionCheckoutCustomer, type EmailQueueMessage } from '@b2b/types';
+import { CustomerProfileError, provisionCheckoutCustomer, type EmailQueueMessage } from '@b2b/types';
 import type { UserWithPassword } from '@b2b/db';
 import {
   createAccessToken,
@@ -89,17 +89,25 @@ function buildUserResponse(user: any) {
     is_active: user.is_active,
     created_at: user.created_at,
     updated_at: user.updated_at,
+    ...(user.profile_source && {profile_source: user.profile_source, can_edit_company: user.can_edit_company}),
   };
 }
 
-function isErpCustomerPilot(env: Env, email: string) {
-  return env.ENVIRONMENT === 'development' && email === env.ERP_CUSTOMER_PILOT_EMAIL;
+function usesErpProfile(env: Env, email: string) {
+  return env.ENVIRONMENT === 'development' &&
+    (env.ERP_CUSTOMER_PROFILE_EMAILS || '').split(',').some(entry => entry.trim() === email);
 }
 
-async function ensureErpCustomer(env: Env, user: UserWithPassword) {
+function isErpCustomerPilot(env: Env, email: string) {
+  return env.ENVIRONMENT === 'development' && (email === env.ERP_CUSTOMER_PILOT_EMAIL || usesErpProfile(env, email));
+}
+
+async function ensureErpCustomer(env: Env, user: UserWithPassword, operation?: {
+  action: 'read' | 'update'; fields?: Record<string, string>;
+}) {
   if (!isErpCustomerPilot(env, user.email) || user.role !== 'customer') return;
   if (!user.stripe_customer_id) throw new Error('Stripe customer acknowledgement missing');
-  await provisionCheckoutCustomer(env, {
+  const profile = await provisionCheckoutCustomer(env, {
     user_id: user.id,
     stripe_customer_id: user.stripe_customer_id,
     company_name: user.company_name,
@@ -113,7 +121,15 @@ async function ensureErpCustomer(env: Env, user: UserWithPassword) {
     postal_code: user.address_postal_code,
     city: user.address_city,
     country: user.address_country,
-  });
+  }, operation);
+  if (!usesErpProfile(env, user.email)) return;
+  if (profile?.profile_source !== 'erpnext' || typeof profile.can_edit_company !== 'boolean')
+    throw new Error('ERP profile acknowledgement missing');
+  const businessFields = ['company_name', 'first_name', 'last_name', 'phone', 'btw_number',
+    'btw_number_validated', 'btw_verified_name', 'btw_verified_address', 'btw_verified_at',
+    'address_street', 'address_house_number', 'address_city', 'address_postal_code', 'address_country',
+    'profile_source', 'can_edit_company'];
+  Object.assign(user, Object.fromEntries(businessFields.map(key => [key, profile[key]])));
 }
 
 // ============================================================================
@@ -508,6 +524,12 @@ auth.post('/validate', async (c) => {
       );
     }
 
+    if (usesErpProfile(c.env, payload.email)) {
+      const current = await getUserById(db, payload.uid);
+      if (!current || current.is_active !== 1 || session.user_id !== current.id) return c.json({valid: false}, 401);
+      await ensureErpCustomer(c.env, current, {action: 'read'});
+      return c.json({valid: true, user: buildUserResponse(current)});
+    }
     return c.json({
       valid: true,
       user: {
@@ -592,6 +614,8 @@ auth.post('/refresh', async (c) => {
         401
       );
     }
+
+    if (usesErpProfile(c.env, user.email)) await ensureErpCustomer(c.env, user, {action: 'read'});
 
     // Generate new access token with same session
     const userClaims = buildUserClaims(user);
@@ -856,6 +880,12 @@ auth.get('/profile', async (c) => {
       );
     }
 
+    if (usesErpProfile(c.env, user.email)) {
+      const session = await getSessionById(db, payload.sessionId);
+      if (!session || session.user_id !== user.id || new Date(session.expires_at) <= new Date() || user.is_active !== 1)
+        return c.json({code: 'auth/session-expired'}, 401);
+      await ensureErpCustomer(c.env, user, {action: 'read'});
+    }
     return c.json({ user: buildUserResponse(user) });
   } catch (error: any) {
     console.error('[Auth] Get profile error:', error);
@@ -922,6 +952,15 @@ auth.patch('/profile', async (c) => {
       if (body.address.country !== undefined) updateData.address_country = body.address.country;
     }
 
+    const current = await getUserById(db, payload.uid);
+    if (!current) return c.json({code: 'auth/user-not-found'}, 404);
+    if (usesErpProfile(c.env, current.email)) {
+      const session = await getSessionById(db, payload.sessionId);
+      if (!session || session.user_id !== current.id || new Date(session.expires_at) <= new Date() || current.is_active !== 1)
+        return c.json({code: 'auth/session-expired'}, 401);
+      await ensureErpCustomer(c.env, current, {action: 'update', fields: updateData});
+      return c.json({user: buildUserResponse(current)});
+    }
     const user = await updateUser(db, payload.uid, updateData);
 
     if (!user) {
@@ -936,6 +975,8 @@ auth.patch('/profile', async (c) => {
 
     return c.json({ user: buildUserResponse(user) });
   } catch (error: any) {
+    if (error instanceof CustomerProfileError)
+      return c.json({code: error.status === 403 ? 'profile/forbidden' : 'profile/invalid'}, error.status);
     console.error('[Auth] Update profile error:', error);
     return c.json(
       {

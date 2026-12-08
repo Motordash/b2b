@@ -82,7 +82,10 @@ export interface User {
  * User profile returned to frontend (excludes sensitive fields)
  * This is what the API returns after authentication
  */
-export type UserProfile = Omit<User, 'password_hash'>;
+export type UserProfile = Omit<User, 'password_hash'> & {
+  profile_source?: 'erpnext';
+  can_edit_company?: boolean;
+};
 
 /**
  * User with password hash (internal use only, never exposed via API)
