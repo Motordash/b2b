@@ -11,6 +11,7 @@ import Stripe from 'stripe';
 
 export interface Env extends CheckoutOriginEnv {
   ERP_CHECKOUT_SWEEP_ENABLED?: string;
+  ERP_PORTAL_ARCHIVE_SYNC_ENABLED?: string;
   ERP_CHECKOUT_STRIPE_ACCOUNT?: string;
   ENVIRONMENT: 'development' | 'production';
   STRIPE_SECRET_KEY: string;
@@ -82,6 +83,7 @@ export interface PriceUpdateInput {
 // ============================================================================
 
 export interface InvoiceItemInput {
+  unit_cents?: number;
   stripe_price_id: string;
   quantity: number;
   metadata: {
@@ -92,6 +94,7 @@ export interface InvoiceItemInput {
 }
 
 export interface InvoiceInput {
+  portal_order?: boolean;
   checkout_id?: string;
   customer_id: string; // Stripe customer ID
   user_id: string; // Our user ID

@@ -164,3 +164,38 @@ it.runIf(Boolean(nativeRunner && nativeCwd)).each([
     expect(nativeProof('cleanup',fixture.checkout_id)).toEqual({cleaned:true});
   }
 }, 30_000);
+
+it('uses only the ERP quote to create and resume a portal invoice', async () => {
+  const quote = {product: 'product', price: 'erp_native', cents: 165, quantity: 2, name:'ERP artikel'};
+  const portal = {...env, ERP_PORTAL_ORDERS_ENABLED: 'true'};
+  const api = vi.fn()
+    .mockResolvedValueOnce(Response.json({checkout_id:key, quote:[quote], shipping_cents:700}))
+    .mockResolvedValueOnce(Response.json({checkout_id:key, invoice:'in_saved'}));
+  vi.stubGlobal('fetch', api);
+  stubs.invoice.mockResolvedValue({invoice_id:'in_saved'});
+  stubs.publish.mockResolvedValue({invoice_id:'in_saved', hosted_invoice_url:'https://invoice.stripe.com/test'});
+  const request = () => checkout.request('/', {method:'POST', body:JSON.stringify(cart)}, portal);
+  expect((await request()).status).toBe(200);
+  expect((await request()).status).toBe(200);
+  expect(stubs.invoice).toHaveBeenCalledTimes(1);
+  expect(stubs.invoice.mock.calls[0][1]).toMatchObject({
+    portal_order:true, shipping_cost_cents:700,
+    items:[{stripe_price_id:'erp_native',unit_cents:165,quantity:2,metadata:{product_name:'ERP artikel'}}],
+  });
+  expect(stubs.order).not.toHaveBeenCalled();
+  expect(stubs.publish).toHaveBeenCalledTimes(2);
+});
+
+it.each([['invoice.paid','paid'],['invoice.voided','void'],['invoice.deleted','draft']])(
+  'settles a retried portal %s without using the legacy order table', async (event, status) => {
+    const invoice = stripeInvoice(status);
+    Object.assign(invoice.metadata, {erp_portal_order:'1', userId:'buyer'});
+    stubs.account.mockResolvedValue({id:'acct_fixture'});
+    stubs.retrieve.mockResolvedValue(invoice);
+    stubs.lookupOrder.mockImplementation(() => { throw new Error('D1 unavailable'); });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({state:status === 'paid' ? 'paid' : 'void'})));
+    expect((await webhook(event,status,true,invoice)).status).toBe(200);
+    expect((await webhook(event,status,true,invoice)).status).toBe(200);
+    expect(stubs.lookupOrder).not.toHaveBeenCalled();
+    expect(stubs.update).not.toHaveBeenCalled();
+  });

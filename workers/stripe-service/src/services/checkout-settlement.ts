@@ -1,7 +1,7 @@
 import type Stripe from 'stripe';
 import { createDb } from '@b2b/db';
 import { getOrderByStripeInvoiceId, updateOrder } from '@b2b/db/operations';
-import { callCheckoutOrigin } from '@b2b/types';
+import { callCheckoutOrigin, updatePortalArchive } from '@b2b/types';
 import type { Env } from '../types';
 import { getStripeClient } from '../utils/stripe.utils';
 
@@ -9,6 +9,7 @@ export interface CheckoutInvoiceRef {
   checkout_id: string;
   customer: string;
   invoice: string;
+  portal?: boolean;
 }
 
 export async function checkoutStripeClient(env: Env) {
@@ -31,7 +32,8 @@ export function checkoutInvoiceReference(invoice: Stripe.Invoice): CheckoutInvoi
       !invoice.id?.startsWith('in_')) {
     throw new Error('Unexpected Stripe checkout invoice');
   }
-  return {checkout_id: checkout, customer: invoice.customer, invoice: invoice.id};
+  return {checkout_id: checkout, customer: invoice.customer, invoice: invoice.id,
+    ...(invoice.metadata?.erp_portal_order === '1' ? {portal: true} : {})};
 }
 
 export async function settleCheckoutInvoice(
@@ -61,6 +63,8 @@ export async function settleCheckoutInvoice(
   if (!await callCheckoutOrigin(env, action, settlement)) {
     throw new Error('ERP acknowledgement pending');
   }
+  // ERP owns new portal checkouts. A signed deletion carries the same ownership marker.
+  if (invoice?.metadata?.erp_portal_order === '1' || reference.portal) return;
   const db = createDb(env.DB);
   const order = await getOrderByStripeInvoiceId(db, reference.invoice);
   if (!order) {
@@ -69,9 +73,19 @@ export async function settleCheckoutInvoice(
   }
   if (order.id !== reference.checkout_id) throw new Error('Gateway checkout identity mismatch');
   if (paidAt) {
-    if (order.stripe_status === 'paid') return;
-    await updateOrder(db, order.id, {stripe_status: 'paid', status: 'confirmed', paid_at: paidAt});
+    if (order.stripe_status !== 'paid') await updateOrder(db, order.id, {stripe_status: 'paid', status: 'confirmed', paid_at: paidAt});
   } else if (order.stripe_status !== 'void') {
     await updateOrder(db, order.id, {stripe_status: 'void', status: 'cancelled'});
   }
+  await syncHistoricalInvoice(env, reference.invoice);
+}
+
+export async function syncHistoricalInvoice(env: Env, invoice: string) {
+  if (env.ERP_PORTAL_ARCHIVE_SYNC_ENABLED !== 'true') return;
+  const order = await getOrderByStripeInvoiceId(createDb(env.DB), invoice);
+  if (!order) return;
+  await updatePortalArchive(env, {checkout_id: order.id, buyer: order.user_id, invoice,
+    stripe_status: order.stripe_status, order_status: order.status, paid_at: order.paid_at,
+    invoice_url: order.invoice_url, invoice_pdf: order.invoice_pdf, invoice_number: order.invoice_number,
+    due_date: order.due_date});
 }

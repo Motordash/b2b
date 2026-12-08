@@ -15,8 +15,9 @@ export async function expireCheckoutInvoices(env: Env) {
           if (!await callCheckoutOrigin(env, 'expire_unbound', row)) throw new Error();
           continue;
         }
-        const reference = {...row, invoice: row.invoice};
-        let invoice = await stripe.invoices.retrieve(reference.invoice);
+        let invoice = await stripe.invoices.retrieve(row.invoice);
+        const reference = {...row, invoice: row.invoice,
+          ...(invoice.metadata?.erp_portal_order === '1' ? {portal: true} : {})};
         if (invoice.livemode || invoice.customer !== row.customer || invoice.metadata?.erp_checkout_id !== row.checkout_id)
           throw new Error('Invoice identity mismatch');
         if (invoice.status === 'draft') {

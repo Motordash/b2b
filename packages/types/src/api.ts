@@ -24,9 +24,12 @@ export interface ServiceBinding extends Fetcher {
  */
 export interface ApiGatewayEnv extends CheckoutOriginEnv {
   ERP_CHECKOUT_ENABLED?: string;
+  ERP_PORTAL_ORDERS_ENABLED?: string;
+  ERP_CATALOG_ENABLED?: string;
   ERP_CHECKOUT_PILOT_USER?: string;
   ERP_CHECKOUT_PILOT_EMAIL?: string;
   ERP_CUSTOMER_PILOT_EMAIL?: string;
+  ERP_CUSTOMER_PROFILE_EMAILS?: string;
   ERPNEXT_STOCK_PREVIEW_ENABLED?: string;
   ERPNEXT_URL?: string;
   ERPNEXT_CHANNEL_PREVIEW_ENABLED?: string;

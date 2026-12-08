@@ -16,7 +16,7 @@
  * Implements idempotency to prevent duplicate event processing.
  */
 
-import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice } from '../services/checkout-settlement';
+import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice, syncHistoricalInvoice } from '../services/checkout-settlement';
 import { Hono } from 'hono';
 import Stripe from 'stripe';
 import { createDb, eq } from '@b2b/db';
@@ -69,9 +69,6 @@ webhooks.post('/', async (c) => {
 
     console.log(`[Webhook] ✅ Received verified event: ${event.type} (${event.id})`);
 
-    // Create db client
-    const db = createDb(c.env.DB);
-
     const invoice = event.data.object as Stripe.Invoice;
     const checkout = invoice.object === 'invoice' && invoice.metadata?.erp_checkout_id;
     if (checkout) {
@@ -90,9 +87,16 @@ webhooks.post('/', async (c) => {
     }
 
     // Check if we've already processed this event (idempotency)
+    const db = createDb(c.env.DB);
     const existingEvent = await getWebhookEventByEventId(db, event.id);
 
     if (existingEvent) {
+      // A prior failed legacy stock operation needs reconciliation before it can be repeated.
+      if (!existingEvent.processed) return c.json({error:'Legacy event requires reconciliation'}, 503);
+      if (invoice.object === 'invoice') {
+        try { await syncHistoricalInvoice(c.env, invoice.id); }
+        catch { return c.json({error: 'Retry ERP archive refresh'}, 503); }
+      }
       console.log(`[Webhook] ⏭️  Event ${event.id} already processed, skipping`);
       return c.json({ received: true, processed: false, reason: 'duplicate' });
     }
@@ -159,6 +163,10 @@ webhooks.post('/', async (c) => {
       );
     }
 
+    if (invoice.object === 'invoice') {
+      try { await syncHistoricalInvoice(c.env, invoice.id); }
+      catch { return c.json({error: 'Retry ERP archive refresh'}, 503); }
+    }
     return c.json({ received: true, processed: true });
   } catch (error: any) {
     console.error('[Webhook] Signature or webhook processing failed');

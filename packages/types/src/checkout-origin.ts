@@ -56,13 +56,14 @@ async function requestOrigin(
     headers['CF-Access-Client-Id'] = env.ERPNEXT_ACCESS_CLIENT_ID;
     headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
   }
-  const channelAdmin = action === 'channel-list' || action === 'channel-save';
+  const channelAdmin = action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
   if (channelAdmin) {
     if (!env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN) throw new Error('ERP checkout channel access missing');
     headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
   }
-  const path = channelAdmin || action === 'availability' ? 'reserve?view=' + action : action;
-  const response = await fetch(url.origin + '/checkout/' + path, {
+  const path = channelAdmin || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
+  const route = action === 'archive-update' ? 'bind?view=archive-update' : path;
+  const response = await fetch(url.origin + '/checkout/' + route, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
@@ -112,6 +113,45 @@ export async function saveChannelPolicy(env: CheckoutOriginEnv, policy: Pick<Cha
   return saved;
 }
 
+export interface CheckoutQuoteLine {
+  product: string;
+  price: string;
+  quantity: number;
+  cents: number;
+  name: string;
+}
+
+export async function reservePortalOrder(env: CheckoutOriginEnv, payload: Record<string, unknown>) {
+  const result = await requestOrigin(env, 'reserve', payload);
+  if (!result) return null;
+  if (result.checkout_id !== payload.checkout_id) throw new Error('ERP checkout identity mismatch');
+  if (result.previous && typeof result.previous === 'object' && 'invoice_id' in result.previous)
+    return {previous: result.previous, invoice: null, quote: [], shipping: 0};
+  if (typeof result.invoice === 'string' && /^in_[a-zA-Z0-9_]+$/.test(result.invoice))
+    return {invoice: result.invoice, quote: [], shipping: 0};
+  if (!Array.isArray(result.quote) || !result.quote.length || result.quote.length > 100)
+    throw new Error('ERP order quote missing');
+  const quote = result.quote as CheckoutQuoteLine[];
+  if (quote.some(row => typeof row.product !== 'string' || typeof row.price !== 'string' ||
+      typeof row.name !== 'string' || !Number.isSafeInteger(row.quantity) || row.quantity <= 0 ||
+      !Number.isSafeInteger(row.cents) || row.cents < 0))
+    throw new Error('Invalid ERP order quote');
+  if (typeof result.shipping_cents !== 'number' || !Number.isSafeInteger(result.shipping_cents) || result.shipping_cents < 0)
+    throw new Error('ERP checkout postage missing');
+  return {invoice: null, quote, shipping: result.shipping_cents};
+}
+
+export async function portalOrders(env: CheckoutOriginEnv, payload: Record<string, unknown>, admin = false) {
+  const result = await requestOrigin(env, admin ? 'admin-orders' : 'portal-orders', payload);
+  if (!result) throw new Error('ERP order history unavailable');
+  return result;
+}
+
+export async function updatePortalArchive(env: CheckoutOriginEnv, payload: Record<string, unknown>) {
+  const result = await requestOrigin(env, 'archive-update', payload);
+  if (!result || typeof result.archived !== 'boolean') throw new Error('ERP archive update pending');
+}
+
 export async function overdueCheckouts(env: CheckoutOriginEnv, after: string) {
   const page = await requestOrigin(env, 'overdue', {after});
   if (!Array.isArray(page?.rows)) throw new Error('ERP checkout list unavailable');
@@ -146,9 +186,18 @@ export async function provisionCheckoutCustomer(
     postal_code: string;
     city: string;
     country: string;
-  },
+  }, operation?: { action: 'read' | 'update'; fields?: Record<string, string> },
 ) {
-  const result = await requestOrigin(env, 'customer', customer);
+  const result = await requestOrigin(env, 'customer', { ...customer, ...operation });
   if (!result || result.user_id !== customer.user_id || typeof result.customer !== 'string' || !result.customer)
     throw new Error('ERP customer acknowledgement missing');
+  return result.profile as Record<string, unknown> | undefined;
+}
+
+export async function requestErpCatalog(
+  env: CheckoutOriginEnv,
+  action: 'catalog_list' | 'catalog_detail' | 'catalog_categories' | 'catalog_admin_list' | 'catalog_save' | 'catalog_category_admin',
+  data: Record<string, unknown>,
+) {
+  return requestOrigin(env, action, data);
 }

@@ -250,7 +250,7 @@
                 </a>
 
                 <!-- Download PDF -->
-                <a v-if="order.invoice_pdf" :href="order.invoice_pdf" target="_blank"
+                <a v-if="order.invoice_pdf" :href="order.invoice_pdf" target="_blank" @click="downloadInvoice($event, order.invoice_pdf)"
                   class="inline-flex items-center justify-center px-4 sm:px-5 py-2 sm:py-2.5 border border-secondary-300 sm:border-2 shadow-md text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl text-secondary-700 bg-white hover:bg-secondary-50 transition-all duration-200 transform hover:scale-105">
                   <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2" fill="none" stroke="currentColor"
                     viewBox="0 0 24 24">
@@ -285,6 +285,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, computed } from 'vue';
+import { downloadInvoice } from '../utils/invoice-download';
 import { useOrderStore } from '../stores/orders';
 import { useI18n } from 'vue-i18n';
 

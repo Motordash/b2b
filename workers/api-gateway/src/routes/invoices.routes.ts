@@ -11,7 +11,7 @@
  * - Standalone products: Check D1 stock → Create invoice → Stripe payment webhook → Update D1 stock
  */
 
-import { callCheckoutOrigin, CheckoutClosedError } from '@b2b/types';
+import { callCheckoutOrigin, CheckoutClosedError, reservePortalOrder, portalOrders } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
@@ -27,6 +27,7 @@ import {
 import { requireStripeCustomerMiddleware } from '../middleware/auth';
 import { createInvoice, publishCheckoutInvoice } from '../utils/stripe';
 import { callService } from '../utils/service-calls';
+import { portalInvoicePdf } from '../utils/portal-invoices';
 import { notifyInvoiceCreated } from '../services/notifications.service';
 
 const invoices = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
@@ -232,10 +233,12 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
         (c.env.ERP_CHECKOUT_PILOT_EMAIL && user.email !== c.env.ERP_CHECKOUT_PILOT_EMAIL))) {
       return c.json({ code: 'invoices/checkout-not-enabled', message: 'Dit account heeft nog geen toegang tot de ERP-checkout.' }, 403);
     }
+    const portal = c.env.ERP_PORTAL_ORDERS_ENABLED === 'true';
+    if (portal && !reserved) throw new Error('ERP checkout is required for ERP order history');
     if (reserved) {
       if (!body.checkout_id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(body.checkout_id))
         return c.json({ message: 'Missing checkout reference' }, 400);
-      const previous = await getOrderById(db, body.checkout_id);
+      const previous = portal ? null : await getOrderById(db, body.checkout_id);
       if (previous) {
         if (previous.user_id !== user.userId || !previous.stripe_invoice_id)
           return c.json({ message: 'Checkout reference is unavailable' }, 409);
@@ -252,11 +255,39 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
         user: user.userId, items: body.items, shipping: body.shipping_cost || 0,
         notes: body.metadata?.notes, shippingAddress: body.metadata?.shipping_address, locale: body.locale,
       })));
-      const accepted = await callCheckoutOrigin(c.env, 'reserve', {
+      const reservation = {
         checkout_id: body.checkout_id, customer: user.stripeCustomerId,
         request_digest: Array.from(new Uint8Array(requestHash), byte => byte.toString(16).padStart(2, '0')).join(''),
         lines: body.items.map(i => ({ product: i.metadata.product_id, price: i.stripe_price_id, quantity: i.quantity })),
-      });
+      };
+      if (portal) {
+        const accepted = await reservePortalOrder(c.env, {
+          ...reservation,
+          portal: {buyer: user.userId, email: user.email, expected_shipping_cents: body.shipping_cost || 0,
+            address: body.metadata?.shipping_address, notes: body.metadata?.notes},
+        });
+        if (!accepted) return c.json({message: 'Voorraad of prijs gewijzigd. Controleer je winkelwagen.'}, 409);
+        if (accepted.previous) return c.json({...accepted.previous, order_id: body.checkout_id});
+        let id = accepted.invoice;
+        if (!id) {
+          const draft = await createInvoice(c.env, {
+            checkout_id: body.checkout_id, portal_order: true, user_id: user.userId,
+            customer_id: user.stripeCustomerId || '',
+            shipping_cost_cents: accepted.shipping, shipping_address: body.metadata?.shipping_address,
+            notes: body.metadata?.notes, locale: body.locale,
+            items: accepted.quote.map(line => ({
+              stripe_price_id: line.price, unit_cents: line.cents, quantity: line.quantity,
+              metadata: {product_id: line.product, product_name: line.name},
+            })),
+          });
+          if (!draft) throw new Error('Stripe checkout draft pending');
+          id = draft.invoice_id;
+        }
+        const invoice = await publishCheckoutInvoice(c.env, id, body.checkout_id);
+        return c.json({invoice_id: id, order_id: body.checkout_id, invoice_url: invoice.hosted_invoice_url,
+          amount: invoice.amount_due, currency: invoice.currency, status: invoice.status});
+      }
+      const accepted = await callCheckoutOrigin(c.env, 'reserve', reservation);
       if (!accepted) return c.json({ message: 'Voorraad onvoldoende of bestelling al gestart.' }, 409);
     }
     const stockValidation = reserved
@@ -479,6 +510,9 @@ invoices.get('/', requireStripeCustomerMiddleware, async (c) => {
     const limit = parseInt(url.searchParams.get('limit') || '50');
     const offset = parseInt(url.searchParams.get('offset') || '0');
 
+    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+      return c.json(await portalOrders(c.env, {buyer: user.userId, limit, offset}));
+    }
     const orders = await getOrdersWithItemsByUserId(db, user.userId, limit, offset);
 
     // Transform to invoice format expected by frontend (with items)
@@ -540,6 +574,10 @@ invoices.get('/:id', requireStripeCustomerMiddleware, async (c) => {
     const db = createDb(c.env.DB);
     const orderId = c.req.param('id');
 
+    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+      const result = await portalOrders(c.env, {buyer: user.userId, id: orderId});
+      return result.order ? c.json(result.order) : c.json({code: 'orders/not-found'}, 404);
+    }
     const order = await getOrderWithItems(db, orderId);
 
     if (!order) {
@@ -608,6 +646,11 @@ invoices.get('/:id', requireStripeCustomerMiddleware, async (c) => {
       500
     );
   }
+});
+
+invoices.get('/:id/pdf', requireStripeCustomerMiddleware, async (c) => {
+  if (c.env.ERP_PORTAL_ORDERS_ENABLED !== 'true') return c.notFound();
+  return portalInvoicePdf(c.env, {id: c.req.param('id'), buyer: c.get('user').userId});
 });
 
 export default invoices;

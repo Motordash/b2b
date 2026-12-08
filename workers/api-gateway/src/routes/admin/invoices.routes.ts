@@ -9,6 +9,8 @@ import { Hono } from 'hono';
 import type { Env } from '../../types';
 import { adminMiddleware, type AuthenticatedUser } from '../../middleware/auth';
 import { createDb } from '@b2b/db';
+import { portalOrders } from '@b2b/types';
+import { portalInvoicePdf, adminInvoice } from '../../utils/portal-invoices';
 import { sql, eq, and, like, or, gte, lte, desc, asc } from '@b2b/db';
 import { orders, users, order_items, products } from '@b2b/db/schema';
 
@@ -44,6 +46,16 @@ invoicesRoutes.get('/', async (c) => {
 
     const db = createDb(c.env.DB);
 
+    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+      const result = await portalOrders(c.env, {buyer: userId, status, search, date_from: dateFrom,
+        date_to: dateTo, sort: sortField, direction: sortOrder, limit, offset}, true);
+      const rows = result.invoices;
+      if (!Array.isArray(rows) || typeof result.total !== 'number') throw new Error('Invalid ERP order list');
+      const totalPages = Math.ceil(result.total / limit);
+      return c.json({success: true, data: {invoices: rows.map(adminInvoice),
+        pagination: {page, limit, total: result.total, totalPages, hasNextPage: page < totalPages, hasPrevPage: page > 1},
+        filters: {status, userId, search, dateFrom, dateTo}, sort: {field: sortField, order: sortOrder.toUpperCase()}}});
+    }
     // Build query with joins
     const conditions: any[] = [];
 
@@ -199,6 +211,12 @@ invoicesRoutes.get('/:id', async (c) => {
 
     const db = createDb(c.env.DB);
 
+    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+      const result = await portalOrders(c.env, {id: invoiceId}, true);
+      if (!result.order) return c.json({code: 'admin/invoice-not-found'}, 404);
+      const invoice = adminInvoice(result.order);
+      return c.json({success: true, data: {invoice, items: invoice.items}});
+    }
     // Get invoice with user details using Drizzle
     const invoiceData = await db
       .select({
@@ -334,6 +352,9 @@ invoicesRoutes.get('/stats/summary', async (c) => {
 
     const db = createDb(c.env.DB);
 
+    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+      return c.json({success: true, data: await portalOrders(c.env, {stats: true}, true)});
+    }
     // Get overall statistics using Drizzle
     const stats = await db
       .select({
@@ -384,6 +405,11 @@ invoicesRoutes.get('/stats/summary', async (c) => {
       500
     );
   }
+});
+
+invoicesRoutes.get('/:id/pdf', async (c) => {
+  if (c.env.ERP_PORTAL_ORDERS_ENABLED !== 'true') return c.notFound();
+  return portalInvoicePdf(c.env, {id: c.req.param('id')}, true);
 });
 
 export default invoicesRoutes;

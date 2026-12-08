@@ -59,9 +59,11 @@ export interface ReplaceStripePriceInput {
 
 export interface CreateInvoiceInput {
   checkout_id?: string;
+  portal_order?: boolean;
   customer_id: string;
   user_id: string;
   items: Array<{
+    unit_cents?: number;
     stripe_price_id: string;
     quantity: number;
     metadata: {

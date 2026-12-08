@@ -124,6 +124,9 @@ export async function createInvoiceWithItems(
       throw new Error('Invoice must have at least one item');
     }
 
+    if (input.portal_order && (!input.checkout_id || input.items.some(item =>
+      !Number.isSafeInteger(item.unit_cents) || item.unit_cents! < 0 ||
+      !Number.isSafeInteger(item.quantity) || item.quantity < 1))) throw new Error('Invalid ERP order quote');
     const stripe = input.checkout_id ? await checkoutStripeClient(env) : getStripeClient(env);
     const checkoutOptions = (step: string) => input.checkout_id
       ? {idempotencyKey: 'b2b:' + input.checkout_id + ':' + step}
@@ -220,6 +223,7 @@ export async function createInvoiceWithItems(
         userId: input.user_id,
         source: 'b2b_order',
         ...(input.checkout_id ? { erp_checkout_id: input.checkout_id } : {}),
+        ...(input.portal_order ? {erp_portal_order: '1'} : {}),
         ...(!input.checkout_id ? {createdAt: new Date().toISOString()} : {}),
         vatTreatment: isEUNonBelgian ? 'reverse_charge' : 'standard',
       },
@@ -232,10 +236,14 @@ export async function createInvoiceWithItems(
       await stripe.invoiceItems.create({
         customer: input.customer_id,
         invoice: invoice.id,
-        price: item.stripe_price_id,
+        ...(input.portal_order && !item.stripe_price_id.startsWith('price_')
+          ? {unit_amount: item.unit_cents, currency: 'eur', description: item.metadata.product_name,
+             tax_behavior: 'exclusive' as const}
+          : {price: item.stripe_price_id}),
         quantity: item.quantity,
         metadata: {
           product_id: item.metadata.product_id,
+          ...(input.portal_order ? {erp_price: item.stripe_price_id} : {}),
           shopify_variant_id: item.metadata.shopify_variant_id || '',
           product_name: item.metadata.product_name || '',
         },
@@ -363,10 +371,12 @@ async function bindCheckoutInvoice(env: Env, stripe: Stripe, invoice: Stripe.Inv
   }).autoPagingToArray({limit: 102});
   if (invoiceLines.length > 101) throw new Error('Stripe checkout line limit exceeded');
   const lines = invoiceLines.filter(line => line.metadata?.type !== 'shipping').map(line => {
-    if (!line.price || line.currency !== 'eur' || !Number.isSafeInteger(line.price.unit_amount))
+    const erpPrice = invoice.metadata?.erp_portal_order === '1' ? line.metadata?.erp_price : undefined;
+    const unitCents = erpPrice && line.quantity ? line.amount / line.quantity : line.price?.unit_amount;
+    if (line.currency !== 'eur' || !Number.isSafeInteger(unitCents) || !(erpPrice || line.price?.id))
       throw new Error('ERP checkout needs a fixed EUR price');
     return {product: line.metadata?.product_id, quantity: line.quantity,
-      price: line.price.id, cents: line.price.unit_amount};
+      price: erpPrice || line.price?.id, cents: unitCents};
   });
   const shipping = invoiceLines.filter(line => line.metadata?.type === 'shipping');
   if (shipping.length > 1 || shipping.some(line =>
@@ -377,21 +387,29 @@ async function bindCheckoutInvoice(env: Env, stripe: Stripe, invoice: Stripe.Inv
   if (invoice.status === 'open' && invoice.amount_due !== invoice.total)
     throw new Error('Stripe checkout amount due differs from the invoice total');
   if (!await callCheckoutOrigin(env, 'bind', {
-    ...reference, lines, shipping_cents: shipping[0]?.amount ?? 0, ...totals,
+    ...reference, lines,
+    ...(invoice.metadata?.erp_portal_order === '1' ? {buyer: invoice.metadata.userId,
+      ...(invoice.status === 'open' ? {publication: {number: invoice.number || '', url: invoice.hosted_invoice_url,
+        due: invoice.due_date ? new Date(invoice.due_date * 1000).toISOString() : ''}} : {})} : {}),
+    shipping_cents: shipping[0]?.amount ?? 0, ...totals,
   })) throw new Error('ERP refused invoice binding');
   return invoiceLines;
 }
 
 export async function publishCheckoutInvoice(env: Env, invoiceId: string, checkoutId: string) {
   const stripe = await checkoutStripeClient(env);
-  const db = createDb(env.DB);
-  const order = await getOrderByStripeInvoiceId(db, invoiceId);
-  if (!order || order.id !== checkoutId) throw new Error('ERP checkout order is missing');
   let invoice = await stripe.invoices.retrieve(invoiceId);
   const reference = checkoutInvoiceReference(invoice);
-  if (reference.checkout_id !== checkoutId || invoice.metadata?.userId !== order.user_id || invoice.currency !== 'eur')
+  if (reference.checkout_id !== checkoutId || invoice.currency !== 'eur')
     throw new Error('ERP checkout invoice does not match the saved order');
 
+  const portal = invoice.metadata?.erp_portal_order === '1';
+  const db = portal ? null : createDb(env.DB);
+  if (db) {
+    const order = await getOrderByStripeInvoiceId(db, invoiceId);
+    if (!order || order.id !== checkoutId || invoice.metadata?.userId !== order.user_id)
+      throw new Error('Stripe invoice does not match the saved order');
+  }
   if (invoice.status === 'draft') {
     invoice = await stripe.invoices.finalizeInvoice(invoice.id, {auto_advance: false},
       {idempotencyKey: 'b2b:' + checkoutId + ':finalize'});
@@ -402,7 +420,7 @@ export async function publishCheckoutInvoice(env: Env, invoiceId: string, checko
   const hostedUrl = invoice.hosted_invoice_url;
   if (!hostedUrl) throw new Error('Stripe payment link missing');
 
-  await db.update(orders).set({
+  if (db) await db.update(orders).set({
     invoice_number: invoice.number,
     invoice_url: hostedUrl,
     invoice_pdf: invoice.invoice_pdf,
@@ -414,7 +432,7 @@ export async function publishCheckoutInvoice(env: Env, invoiceId: string, checko
   }).where(eq(orders.id, checkoutId)).run();
   if (invoice.status === 'paid') {
     await settleCheckoutInvoice(env, reference, invoice);
-  } else {
+  } else if (db) {
     await db.update(orders).set({stripe_status: 'open'})
       .where(and(eq(orders.id, checkoutId), eq(orders.stripe_status, 'draft'))).run();
     // The ERP pilot uses a hosted invoice link for its synthetic customer.
