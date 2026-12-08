@@ -37,20 +37,20 @@ it('rejects unauthorized and invalid writes before making an ERP request', async
   vi.stubGlobal('fetch', fetch);
   expect((await routes.request(`${url}/TP-01997`, patch(mark, {Authorization:'Bearer buyer'}), env)).status).toBe(403);
   expect((await routes.request(`${url}/TP-01997`, patch({...mark,value:120}), env)).status).toBe(422);
-  expect((await routes.request(`${url}/non-erp-key`, patch(mark), env)).status).toBe(422);
+  expect((await routes.request(`${url}/invalid%20item`, patch(mark), env)).status).toBe(422);
   expect((await routes.request(`${url}/TP-01997`, patch(mark), {...env,ENVIRONMENT:'production'})).status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('returns ERP publication status and preserves optimistic concurrency on a stale edit', async () => {
-  const saved = {item:'TP-01997', ...mark, state:'pending'};
+it.each(['TP-01997', 'B2B-0917c216-453a-4aa3-ab96-eaf696077a16'])('edits the ERP stock rule for %s and rejects a stale edit', async item => {
+  const saved = {item, ...mark, state:'pending'};
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({item:saved})).mockResolvedValueOnce(new Response(null,{status:409}));
   vi.stubGlobal('fetch', fetch);
-  const first = await routes.request(`${url}/TP-01997`, patch(mark), env);
+  const first = await routes.request(`${url}/${item}`, patch(mark), env);
   expect(first.status).toBe(200);
   expect(await first.json()).toEqual({item:saved});
   expect(fetch).toHaveBeenCalledWith(env.ERP_CHECKOUT_ORIGIN + '/checkout/reserve?view=channel-save', expect.objectContaining({
-    body:JSON.stringify({item:'TP-01997', ...mark}),
+    body:JSON.stringify({item, ...mark}),
   }));
-  expect((await routes.request(`${url}/TP-01997`, patch(mark), env)).status).toBe(409);
+  expect((await routes.request(`${url}/${item}`, patch(mark), env)).status).toBe(409);
 });
