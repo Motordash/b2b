@@ -42,6 +42,14 @@ function projectStock<T extends { id: string; inventory?: { stock: number } | nu
 }
 
 
+function logErpCatalogError(error: unknown) {
+  const failure = error instanceof Error ? error : null;
+  const cause = failure && 'cause' in failure && failure.cause instanceof Error ? failure.cause.message : '';
+  const schema = /no such (?:column|table): [a-z0-9_.]+/i.exec(cause)?.[0];
+  const erp = /^ERP checkout origin HTTP [0-9]{3}$/.test(failure?.message ?? '');
+  console.error('[Products] ERP catalogue read failed', schema ?? (erp ? failure?.message : failure?.name));
+}
+
 // ============================================================================
 // PUBLIC ROUTES
 // ============================================================================
@@ -96,8 +104,10 @@ products.get('/', async (c) => {
       offset: options.offset,
     });
   } catch (error: any) {
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+      logErpCatalogError(error);
       return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
+    }
     console.error('[Products] Error fetching products:', error);
     return c.json(
       {
@@ -142,8 +152,10 @@ products.get('/category/:categoryId', async (c) => {
       category_id: categoryId,
     });
   } catch (error: any) {
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+      logErpCatalogError(error);
       return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
+    }
     console.error('[Products] Error fetching products by category:', error);
     return c.json(
       {
@@ -185,8 +197,10 @@ products.get('/:id', async (c) => {
     }
     return c.json(projectStock(product, product.inventory?.stock ?? 0));
   } catch (error: any) {
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+      logErpCatalogError(error);
       return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
+    }
     console.error('[Products] Error fetching product:', error);
     return c.json(
       {

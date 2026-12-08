@@ -38,7 +38,7 @@ async function requestOrigin(
   if (response.status === 409) return null;
   if (action === 'reserve' && response.status === 410) throw new CheckoutClosedError('Checkout is closed');
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
-    throw new Error('ERP checkout unavailable');
+    throw new Error('ERP checkout origin HTTP ' + response.status);
   return await response.json() as Record<string, unknown>;
 }
 
