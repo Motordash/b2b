@@ -88,7 +88,7 @@ routes.get('/operator/channel-stock', adminMiddleware, channelAdmin, async (c) =
 routes.patch('/operator/channel-stock/:item', adminMiddleware, channelAdmin, async (c) => {
   const item = c.req.param('item');
   const body: unknown = await bodyJSON(c.req.raw);
-  if (!/^TP-\d{5}$/.test(item) || !body || typeof body !== 'object' || Array.isArray(body))
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,139}$/.test(item) || !body || typeof body !== 'object' || Array.isArray(body))
     throw new PreviewError('INVALID_CHANNEL_POLICY', 422);
   const {mode, value, revision} = body as Record<string, unknown>;
   if (typeof mode !== 'string' || !channelModes.includes(mode as ChannelMode) ||
