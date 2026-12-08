@@ -30,7 +30,8 @@ async function requestOrigin(
     headers['CF-Access-Client-Id'] = env.ERPNEXT_ACCESS_CLIENT_ID;
     headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
   }
-  const response = await fetch(url.origin + '/checkout/' + action, {
+  const path = action === 'availability' ? 'reserve?view=availability' : action;
+  const response = await fetch(url.origin + '/checkout/' + path, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
@@ -39,6 +40,22 @@ async function requestOrigin(
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
     throw new Error('ERP checkout unavailable');
   return await response.json() as Record<string, unknown>;
+}
+
+export async function checkoutAvailability(env: CheckoutOriginEnv, products?: string[]) {
+  const result = await requestOrigin(env, 'availability', {products});
+  const available = result?.available;
+  if (!available || typeof available !== 'object' || Array.isArray(available))
+    throw new Error('ERP checkout availability is missing');
+  const stocks = new Map<string, number>();
+  for (const [product, qty] of Object.entries(available)) {
+    if (typeof qty !== 'number' || !Number.isSafeInteger(qty) || qty < 0)
+      throw new Error('Invalid ERP checkout quantity');
+    stocks.set(product, qty);
+  }
+  if (products?.some(product => !stocks.has(product)))
+    throw new Error('ERP checkout availability is incomplete');
+  return stocks;
 }
 
 export async function overdueCheckouts(env: CheckoutOriginEnv, after: string) {

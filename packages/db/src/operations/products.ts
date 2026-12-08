@@ -118,6 +118,7 @@ export interface GetProductsOptions {
   search?: string;
   categoryId?: string;
   inStockOnly?: boolean;
+  productIds?: string[];
   brand?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -138,12 +139,18 @@ export async function getProducts(
     search,
     categoryId,
     inStockOnly,
+    productIds,
     brand,
     minPrice,
     maxPrice,
   } = options;
 
+  if (productIds?.length === 0) return { products: [], total: 0 };
   const conditions: ReturnType<typeof eq>[] = [];
+
+  if (productIds) {
+    conditions.push(inArray(products.id, productIds));
+  }
 
   if (search) {
     const searchPattern = `%${search}%`;

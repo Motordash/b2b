@@ -226,11 +226,11 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       );
     }
 
-    // Step 1: Validate stock availability
-    // This checks Shopify for linked products, D1 for standalone products
-    const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true' &&
-      (!c.env.ERP_CHECKOUT_PILOT_USER || user.userId === c.env.ERP_CHECKOUT_PILOT_USER) &&
-      (!c.env.ERP_CHECKOUT_PILOT_EMAIL || user.email === c.env.ERP_CHECKOUT_PILOT_EMAIL);
+    const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    if (reserved && ((c.env.ERP_CHECKOUT_PILOT_USER && user.userId !== c.env.ERP_CHECKOUT_PILOT_USER) ||
+        (c.env.ERP_CHECKOUT_PILOT_EMAIL && user.email !== c.env.ERP_CHECKOUT_PILOT_EMAIL))) {
+      return c.json({ code: 'invoices/checkout-not-enabled', message: 'Dit account heeft nog geen toegang tot de ERP-checkout.' }, 403);
+    }
     if (reserved) {
       if (!body.checkout_id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(body.checkout_id))
         return c.json({ message: 'Missing checkout reference' }, 400);

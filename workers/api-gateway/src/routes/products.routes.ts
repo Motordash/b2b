@@ -7,6 +7,7 @@
 
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { Env, ContextVariables } from '../types';
+import { checkoutAvailability } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getProducts,
@@ -34,6 +35,12 @@ import {
 import { generateNextB2BSku, generateNextBarcode } from '../services/product-codes.service';
 
 const products = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
+
+function projectStock<T extends { id: string; inventory?: { stock: number } | null }>(product: T, stock: number) {
+  const inventory = product.inventory ? { ...product.inventory, stock } : product.inventory;
+  return { ...product, inventory, stock, in_stock: stock > 0 ? 1 : 0 };
+}
+
 
 // ============================================================================
 // PUBLIC ROUTES
@@ -63,19 +70,24 @@ products.get('/', async (c) => {
     const maxPrice = url.searchParams.get('max_price');
     if (maxPrice) options.maxPrice = parseFloat(maxPrice);
 
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const inStock = erp && options.inStockOnly ? await checkoutAvailability(c.env) : null;
+    if (inStock) {
+      options.inStockOnly = false;
+      options.productIds = [...inStock].filter(([, qty]) => qty > 0).map(([id]) => id);
+    }
     const result = await getProducts(db, options);
 
-    // Fetch inventory for each product
-    const productsWithInventory = await Promise.all(
-      result.products.map(async (product) => {
-        const inventory = await getInventoryByProductId(db, product.id);
-        return {
-          ...product,
-          stock: inventory?.stock ?? 0,
-          in_stock: (inventory?.stock ?? 0) > 0 ? 1 : 0,
-        };
-      })
-    );
+    const availability = inStock ?? (erp && result.products.length
+      ? await checkoutAvailability(c.env, result.products.map(product => product.id))
+      : null);
+    if (erp) c.header('Cache-Control', 'no-store');
+    const productsWithInventory = await Promise.all(result.products.map(async product => {
+      const stock = availability
+        ? availability.get(product.id) ?? 0
+        : (await getInventoryByProductId(db, product.id))?.stock ?? 0;
+      return projectStock(product, stock);
+    }));
 
     return c.json({
       products: productsWithInventory,
@@ -84,6 +96,8 @@ products.get('/', async (c) => {
       offset: options.offset,
     });
   } catch (error: any) {
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+      return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
     console.error('[Products] Error fetching products:', error);
     return c.json(
       {
@@ -111,23 +125,25 @@ products.get('/category/:categoryId', async (c) => {
 
     const productsList = await getProductsByCategory(db, categoryId, limit, offset);
 
-    // Fetch inventory for each product
-    const productsWithInventory = await Promise.all(
-      productsList.map(async (product) => {
-        const inventory = await getInventoryByProductId(db, product.id);
-        return {
-          ...product,
-          stock: inventory?.stock ?? 0,
-          in_stock: (inventory?.stock ?? 0) > 0 ? 1 : 0,
-        };
-      })
-    );
+    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const availability = erp && productsList.length
+      ? await checkoutAvailability(c.env, productsList.map(product => product.id))
+      : null;
+    if (erp) c.header('Cache-Control', 'no-store');
+    const productsWithInventory = await Promise.all(productsList.map(async product => {
+      const stock = availability
+        ? availability.get(product.id) ?? 0
+        : (await getInventoryByProductId(db, product.id))?.stock ?? 0;
+      return projectStock(product, stock);
+    }));
 
     return c.json({
       products: productsWithInventory,
       category_id: categoryId,
     });
   } catch (error: any) {
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+      return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
     console.error('[Products] Error fetching products by category:', error);
     return c.json(
       {
@@ -162,13 +178,15 @@ products.get('/:id', async (c) => {
       );
     }
 
-    // Transform to expected response format
-    return c.json({
-      ...product,
-      stock: product.inventory?.stock ?? 0,
-      in_stock: (product.inventory?.stock ?? 0) > 0 ? 1 : 0,
-    });
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+      const availability = await checkoutAvailability(c.env, [productId]);
+      c.header('Cache-Control', 'no-store');
+      return c.json(projectStock(product, availability.get(productId) ?? 0));
+    }
+    return c.json(projectStock(product, product.inventory?.stock ?? 0));
   } catch (error: any) {
+    if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+      return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
     console.error('[Products] Error fetching product:', error);
     return c.json(
       {

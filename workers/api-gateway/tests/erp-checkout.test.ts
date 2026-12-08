@@ -31,6 +31,15 @@ const cart = {checkout_id:key,items:[{stripe_price_id:'price_1',quantity:1,metad
 const buy = () => checkout.request('/', {method:'POST',body:JSON.stringify(cart)},env);
 afterEach(() => {vi.resetAllMocks(); vi.unstubAllGlobals()});
 
+it('does not fall back to Shopify checkout when an account is outside the ERP pilot', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const response = await checkout.request('/', {method:'POST', body:JSON.stringify(cart)},
+    {...env, ERP_CHECKOUT_PILOT_USER:'another-user'});
+  expect(response.status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(stubs.invoice).not.toHaveBeenCalled();
+});
 it('stops checkout before Stripe when the stock move loses', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null,{status:409})));
   expect((await buy()).status).toBe(409);
