@@ -92,6 +92,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import type { ChannelMode, ChannelPolicy, ChannelPolicyPage } from '@b2b/types';
 import { useAuthStore } from '../../../stores/auth';
 
@@ -104,7 +105,8 @@ const labels: Record<ChannelMode, string> = {
   B2B_PERCENT: 'Percentage voor B2B',
   B2B_UNITS: 'Vast aantal voor B2B',
 };
-const search = ref('');
+const selectedItem = useRoute().query.item;
+const search = ref(typeof selectedItem === 'string' ? selectedItem : '');
 const filter = ref('');
 const items = ref<ChannelPolicy[]>([]);
 const next = ref<string | null>(null);

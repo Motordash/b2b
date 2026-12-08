@@ -69,6 +69,7 @@ queue = "b2b-email-queue-dev"
 binding = "EMAIL_QUEUE"
 
 [env.dev.vars]
+ERP_CUSTOMER_PROFILE_EMAILS = "b2b-erp-customer-proef@example.invalid,b2b-erp-profile-extra@example.invalid,b2b-erp-profile-company@example.invalid"
 ERP_CATALOG_ENABLED = "true"
 ERP_PORTAL_ORDERS_ENABLED = "true"
 ENVIRONMENT = "development"

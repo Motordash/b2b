@@ -40,6 +40,7 @@
       <li v-for="row in rows" :key="row.item_code" class="flex items-center gap-3 px-4 py-3">
         <img v-if="row.image_url" :src="row.image_url" alt="" class="h-12 w-12 rounded object-contain" />
         <div class="min-w-0 flex-1"><strong>{{ row.name }}</strong><div class="text-sm text-gray-600">{{ row.item_code }} · {{ row.published ? 'Op B2B' : 'Buiten het B2B-aanbod' }}<span v-if="row.price != null"> · {{ euros.format(row.price) }}</span></div></div>
+        <a class="secondary" :href="'/admin?tab=stock&amp;item=' + encodeURIComponent(row.item_code)" :aria-label="'Voorraad verdelen voor ' + row.item_code">Voorraad verdelen</a>
         <button class="secondary" :disabled="saving" @click="edit(row)">{{ row.published ? 'Bewerken' : 'Importeren' }}</button>
       </li>
     </ul>

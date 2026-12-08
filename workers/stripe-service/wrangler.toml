@@ -55,6 +55,7 @@ binding = "SHOPIFY_SYNC_SERVICE"
 service = "b2b-shopify-sync-service-dev"
 
 [env.dev.vars]
+ERP_CUSTOMER_VAT_ENABLED = "true"
 ERP_PORTAL_ARCHIVE_SYNC_ENABLED = "true"
 ERP_CHECKOUT_SWEEP_ENABLED = "true"
 ENVIRONMENT = "development"
