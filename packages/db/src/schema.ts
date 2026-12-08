@@ -55,11 +55,7 @@ export const products = sqliteTable('products', {
   original_price: real('original_price'),
   image_url: text('image_url'),
   category_id: text('category_id'),
-  // ❌ DEPRECATED: Use product_inventory.stock instead (D1 doesn't support DROP COLUMN)
-  in_stock: integer('in_stock').default(1),
   coming_soon: integer('coming_soon').default(0),
-  // ❌ DEPRECATED: Use product_inventory.stock instead (D1 doesn't support DROP COLUMN)
-  stock: integer('stock').default(0),
   brand: text('brand'),
   part_number: text('part_number'),
   b2b_sku: text('b2b_sku'),
@@ -68,10 +64,6 @@ export const products = sqliteTable('products', {
   min_order_quantity: integer('min_order_quantity').default(1),
   max_order_quantity: integer('max_order_quantity'),
   weight: real('weight'),
-  // ❌ DEPRECATED: Use product_inventory.shopify_product_id instead (D1 doesn't support DROP COLUMN)
-  shopify_product_id: text('shopify_product_id'),
-  // ❌ DEPRECATED: Use product_inventory.shopify_variant_id instead (D1 doesn't support DROP COLUMN)
-  shopify_variant_id: text('shopify_variant_id'),
   stripe_product_id: text('stripe_product_id'),
   stripe_price_id: text('stripe_price_id'),
   created_at: text('created_at').default(sql`(datetime('now'))`),
