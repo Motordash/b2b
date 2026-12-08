@@ -65,13 +65,13 @@ async function requestOrigin(
     if (!env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN) throw new Error('ERP checkout channel access missing');
     headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
   }
-  const path = channelAdmin || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
+  const path = channelAdmin || action === 'order-quote' || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
   const route = action === 'archive-update' || action === 'customer-tax' || action === 'authorize-draft' ? 'bind?view=' + action : path;
   const response = await fetch(url.origin + '/checkout/' + route, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual',
     signal: AbortSignal.timeout(15000),
   });
-  if ((action === 'customer' || action === 'reserve') && (response.status === 422 || response.status === 403) &&
+  if ((action === 'customer' || action === 'reserve' || action === 'order-quote') && (response.status === 422 || response.status === 403) &&
       response.headers.get('content-type')?.includes('application/json')) throw new CustomerProfileError(response.status);
   if (response.status === 409) return null;
   if (channelAdmin && response.status === 422) throw new InvalidChannelPolicy();
@@ -125,6 +125,16 @@ export interface CheckoutQuoteLine {
   quantity: number;
   cents: number;
   name: string;
+}
+
+export async function fetchPortalQuote(env: CheckoutOriginEnv, payload: Record<string, unknown>) {
+  const sums = await requestOrigin(env, 'order-quote', payload);
+  if (!sums) return null;
+  const fields = ['subtotal_cents', 'shipping_cents', 'tax_cents', 'total_cents'];
+  if (fields.some(key => typeof sums[key] !== 'number' || !Number.isSafeInteger(sums[key]) || Number(sums[key]) < 0) ||
+      Number(sums.subtotal_cents) + Number(sums.shipping_cents) + Number(sums.tax_cents) !== sums.total_cents)
+    throw new Error('ERP checkout quote did not balance');
+  return sums;
 }
 
 export async function reservePortalOrder(env: CheckoutOriginEnv, payload: Record<string, unknown>) {

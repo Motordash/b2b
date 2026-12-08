@@ -11,7 +11,7 @@
  * - Standalone products: Check D1 stock → Create invoice → Stripe payment webhook → Update D1 stock
  */
 
-import { callCheckoutOrigin, CheckoutClosedError, CustomerProfileError, reservePortalOrder, portalOrders } from '@b2b/types';
+import { callCheckoutOrigin, CheckoutClosedError, CustomerProfileError, fetchPortalQuote, reservePortalOrder, portalOrders } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
@@ -52,6 +52,7 @@ interface CreateInvoiceRequest {
   items: InvoiceItem[];
   shipping_cost?: number;
   tax_amount?: number;
+  expected_total_cents?: number;
   locale?: string;
   metadata?: {
     notes?: string;
@@ -211,6 +212,27 @@ async function validateStock(
  * 3. Store order in D1
  * 4. Stripe payment webhook → Update D1 stock
  */
+invoices.post('/quote', requireStripeCustomerMiddleware, async c => {
+  if (c.env.ERP_PORTAL_ORDERS_ENABLED !== 'true') return c.notFound();
+  const user = c.get('user');
+  if (user.role !== 'customer' || !user.isVerified) return c.json({message:'Account niet vrijgegeven.'}, 403);
+  const input = await c.req.json().catch(() => null);
+  if (!input || typeof input.country !== 'string' || input.country.length > 40 ||
+      !Array.isArray(input.lines) || !input.lines.length || input.lines.length > 100)
+    return c.json({message:'Ongeldige winkelmand.'}, 422);
+  if (!(await c.env.COMMERCE_LIMITER?.limit({key:'quote:' + user.userId}))?.success)
+    return c.json({message:'Probeer het over een ogenblik opnieuw.'}, 429);
+  c.header('Cache-Control', 'no-store');
+  try {
+    const quote = await fetchPortalQuote(c.env, {buyer:user.userId, email:user.email, customer:user.stripeCustomerId,
+      lines:input.lines, country:input.country});
+    return quote ? c.json(quote) : c.json({message:'Prijs, voorraad of afleverland niet beschikbaar.'}, 409);
+  } catch (error) {
+    if (error instanceof CustomerProfileError) return c.json({message:'Account niet vrijgegeven.'}, error.status);
+    return c.json({message:'ERPNext kan geen prijs bevestigen.'}, 503);
+  }
+});
+
 invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
   try {
     const user = c.get('user');
@@ -267,6 +289,7 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
         const accepted = await reservePortalOrder(c.env, {
           ...reservation,
           portal: {buyer: user.userId, email: user.email, expected_shipping_cents: body.shipping_cost || 0,
+            ...(body.expected_total_cents != null ? {expected_total_cents: body.expected_total_cents} : {}),
             address: body.metadata?.shipping_address, notes: body.metadata?.notes},
         });
         if (!accepted) return c.json({message: 'Voorraad of prijs gewijzigd. Controleer je winkelwagen.'}, 409);

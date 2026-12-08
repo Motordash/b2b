@@ -150,7 +150,7 @@ export const useOrderStore = defineStore('orders', () => {
   const createOrder = async (
     cartItems: CartItem[],
     shippingAddress: ShippingAddress,
-    _subtotal: number, // Not used - Stripe calculates total from line items
+    subtotal: number,
     tax: number,
     shipping_cost: number,
     notes?: string,
@@ -211,7 +211,7 @@ export const useOrderStore = defineStore('orders', () => {
       console.log(`📍 Creating invoice with locale: ${invoiceLocale}`);
 
       const fingerprint = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(
-        JSON.stringify([authStore.userProfile?.email, itemsWithMetadata, generalMetadata, shipping_cost_cents, invoiceLocale])
+        JSON.stringify([authStore.userProfile?.email, itemsWithMetadata, generalMetadata, shipping_cost_cents, invoiceLocale, ...(import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true' ? [Math.round(subtotal * 100), tax_amount_cents] : [])])
       ));
       const attemptKey = 'checkout:' + Array.from(new Uint8Array(fingerprint)).join('-');
       const checkoutId = sessionStorage.getItem(attemptKey) || crypto.randomUUID();
@@ -228,6 +228,8 @@ export const useOrderStore = defineStore('orders', () => {
           items: itemsWithMetadata,
           shipping_cost: shipping_cost_cents,
           tax_amount: tax_amount_cents,
+          ...(import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true'
+            ? {expected_total_cents: Math.round(subtotal * 100) + tax_amount_cents + shipping_cost_cents} : {}),
           metadata: generalMetadata,
           locale: invoiceLocale, // User's selected language for invoice localization
         }),
