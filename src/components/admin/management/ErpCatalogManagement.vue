@@ -18,6 +18,7 @@
         <label>Gewicht (kg)<input v-model="draft.weight" type="number" step="any" min="0" :placeholder="String(selected?.weight ?? '')" /></label>
         <label>Hoofdafbeelding (URL)<input v-model.trim="draft.image_url" type="url" :placeholder="selected?.image_url" /></label>
       </div>
+      <label>Categorie<select v-model="draft.category_id"><option value="">Categorie van het bronartikel</option><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
       <label>Omschrijving<textarea v-model="draft.description" rows="3" :placeholder="selected?.description" /></label>
       <label>Galerij (één afbeeldings-URL per regel)<textarea v-model="draft.gallery" rows="2" :placeholder="galleryUrls(selected).join('\n')" /></label>
       <fieldset>
@@ -55,8 +56,8 @@ import { useAuthStore } from '../../../stores/auth';
 
 type Specification = {spec_key: string; spec_value: string};
 type Fields = {name: string; description: string; image_url: string; weight: number | null; specifications: Specification[]};
-type Item = Fields & {images?: Array<string | {image_url:string}>;item_code: string; price: number | null; published: boolean; revision: string; overrides?: Partial<Fields> & {images?:string[] | null}};
-type Draft = Omit<Fields, 'weight'> & {weight: number | ''; price: number | ''; published: boolean; gallery: string};
+type Item = Fields & {category_id?:string;images?: Array<string | {image_url:string}>;item_code: string; price: number | null; published: boolean; revision: string; overrides?: Partial<Fields> & {images?:string[] | null}};
+type Draft = Omit<Fields, 'weight'> & {weight: number | ''; price: number | ''; published: boolean; category_id:string; gallery: string};
 
 const auth = useAuthStore();
 const endpoint = (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:5174').replace(/\/$/, '') + '/api/commerce/operator/catalog';
@@ -64,6 +65,7 @@ const euros = new Intl.NumberFormat('nl-BE', {style: 'currency', currency: 'EUR'
 const pageSize = 30;
 const rows = ref<Item[]>([]);
 const total = ref(0);
+const categories = ref<{id:string; name:string}[]>([]);
 const offset = ref(0);
 const filter = ref('');
 const query = ref('');
@@ -105,7 +107,7 @@ function edit(row: Item | null) {
   error.value = notice.value = '';
   const fields = row?.overrides;
   draft.value = {
-    gallery: fields?.images?.join('\n') ?? '',
+    category_id: row?.category_id ?? '', gallery: fields?.images?.join('\n') ?? '',
     name: fields?.name ?? '', image_url: fields?.image_url ?? '', description: fields?.description ?? '',
     price: row?.price ?? '', weight: fields?.weight ?? '', published: row ? true : false,
     specifications: (row?.specifications ?? []).map(spec => ({...spec})),
@@ -150,7 +152,14 @@ function schedule() {
 }
 watch([query, filter], () => { offset.value = 0; schedule(); });
 watch(offset, schedule);
-onMounted(load);
+onMounted(async () => {
+  void load();
+  const url = endpoint.replace('/api/commerce/operator/catalog', '/api/categories');
+  try {
+    const result = await auth.authenticatedFetch(url);
+    if (result.ok) categories.value = (await result.json()).categories;
+  } catch { error.value = 'Categorieën konden niet geladen worden.'; }
+});
 onUnmounted(() => { clearTimeout(timer); controller?.abort(); });
 </script>
 

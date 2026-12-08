@@ -199,7 +199,7 @@ const filteredCategories = computed(() => {
 
 // Methods
 const loadCategories = async () => {
-  await categoryStore.fetchCategories();
+  await categoryStore.fetchCategories({is_active:false});
 };
 
 const getParentName = (parentId?: string) => {

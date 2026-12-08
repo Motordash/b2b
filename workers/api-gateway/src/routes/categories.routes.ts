@@ -7,7 +7,7 @@
 
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
-import { requestErpCatalog } from '@b2b/types';
+import { InvalidChannelPolicy, requestErpCatalog } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getCategories,
@@ -27,7 +27,26 @@ const categories = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 categories.use('*', async (c, next) => {
   if (c.req.method === 'GET') return next();
   if (c.get('user')?.role !== 'admin') return c.json({error: 'forbidden'}, 403);
-  if (c.env.ERP_CATALOG_ENABLED === 'true') return c.json({error: 'ERP_CATALOG_CATEGORIES'}, 409);
+  if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    const suffix = new URL(c.req.url).pathname.replace(/^.*\/categories\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+    const method = c.req.method;
+    const body = method === 'DELETE' ? {} : await c.req.json();
+    let op: string;
+    if (method === 'POST' && !suffix.length) op = 'create';
+    else if (method === 'POST' && suffix.join('/') === 'reorder') op = 'reorder';
+    else if ((method === 'PATCH' || method === 'PUT') && suffix.length === 1) op = 'update';
+    else if (method === 'POST' && suffix.length === 2 && suffix[1] === 'toggle-active') op = 'update';
+    else if (method === 'DELETE' && suffix.length === 1) op = 'delete';
+    else return c.json({error:'not-found'}, 404);
+    try {
+      const result = await requestErpCatalog(c.env, 'catalog_category_admin', {...body, id: suffix[0] ?? body.id, op});
+      if (!result) return c.json({message:'Deze categorie of URL is al in gebruik.'}, 409);
+      return c.json(result, op === 'create' ? 201 : 200);
+    } catch (error) {
+      if (error instanceof InvalidChannelPolicy) return c.json({message:'Controleer de categorie en haar bovenliggende categorie.'}, 422);
+      return c.json({message:'Categoriebeheer is tijdelijk niet beschikbaar.'}, 503);
+    }
+  }
   return next();
 });
 
@@ -42,7 +61,9 @@ categories.use('*', async (c, next) => {
 categories.get('/', async (c) => {
   try {
     if (c.env.ERP_CATALOG_ENABLED === 'true') {
-      const result = await requestErpCatalog(c.env, 'catalog_categories', {});
+      const management = c.get('user')?.role === 'admin' && c.req.query('active') === 'false';
+      const result = management ? await requestErpCatalog(c.env, 'catalog_category_admin', {op:'list'})
+        : await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
       c.header('Cache-Control', 'no-store');
       return c.json(result);
@@ -93,7 +114,11 @@ categories.get('/tree', async (c) => {
       const result = await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
       c.header('Cache-Control', 'no-store');
-      return c.json({tree: result.categories, categories: result.categories});
+      const rows = result.categories as {id:string; parent_id?:string | null}[];
+      const children = (parent: string | null): unknown[] => rows.filter(row => (row.parent_id || null) === parent)
+        .map(row => ({...row, children: children(row.id)}));
+      const tree = children(null);
+      return c.json({tree, categories: tree});
     }
     const db = createDb(c.env.DB);
     const activeOnly = c.req.query('active') !== 'false';

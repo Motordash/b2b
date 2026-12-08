@@ -46,11 +46,11 @@ export const useCategoryStore = defineStore('categories', () => {
       const params = new URLSearchParams();
 
       if (filters.parent_id !== undefined) {
-        params.append('parentId', filters.parent_id === null ? 'null' : filters.parent_id);
+        params.append('parent_id', filters.parent_id === null ? 'null' : filters.parent_id);
       }
 
       if (filters.is_active !== undefined) {
-        params.append('isActive', filters.is_active ? 'true' : 'false');
+        params.append('active', filters.is_active ? 'true' : 'false');
       }
 
       if (filters.search) {
@@ -134,10 +134,10 @@ export const useCategoryStore = defineStore('categories', () => {
         name: categoryData.name,
         description: categoryData.description,
         slug,
-        parentId: categoryData.parent_id,
-        imageUrl: categoryData.image_url,
-        sortOrder: categoryData.sort_order,
-        isActive: categoryData.is_active,
+        parent_id: categoryData.parent_id,
+        image_url: categoryData.image_url,
+        sort_order: categoryData.sort_order,
+        is_active: categoryData.is_active,
       }),
     });
 
@@ -162,10 +162,10 @@ export const useCategoryStore = defineStore('categories', () => {
 
     if (updates.name !== undefined) payload.name = updates.name;
     if (updates.description !== undefined) payload.description = updates.description;
-    if (updates.parent_id !== undefined) payload.parentId = updates.parent_id;
-    if (updates.image_url !== undefined) payload.imageUrl = updates.image_url;
-    if (updates.sort_order !== undefined) payload.sortOrder = updates.sort_order;
-    if (updates.is_active !== undefined) payload.isActive = updates.is_active;
+    if (updates.parent_id !== undefined) payload.parent_id = updates.parent_id;
+    if (updates.image_url !== undefined) payload.image_url = updates.image_url;
+    if (updates.sort_order !== undefined) payload.sort_order = updates.sort_order;
+    if (updates.is_active !== undefined) payload.is_active = updates.is_active;
 
     const response = await authStore.authenticatedFetch(`${API_GATEWAY_URL}api/categories/${id}`, {
       method: 'PATCH',
