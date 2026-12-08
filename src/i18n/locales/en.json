@@ -459,15 +459,15 @@
       "shipping": "Shipping ({weight} kg)",
       "vat": "VAT (21%)",
       "total": "Total",
-      "invoicePayment": "B2B Invoice Payment",
-      "invoiceMessage": "You will receive an invoice via email with 30 days payment terms.",
+      "invoicePayment": "Payment request via Stripe",
+      "invoiceMessage": "The payment request shows the due date.",
       "placeOrder": "Place Order",
-      "creatingInvoice": "Creating Invoice..."
+      "creatingInvoice": "Preparing payment request…"
     },
     "success": {
       "title": "Order Placed Successfully!",
-      "message": "Your order has been placed and an invoice will be sent to your email address. You can also view the invoice online.",
-      "viewInvoice": "View Invoice",
+      "message": "Your order has been placed. Open the payment request to pay.",
+      "viewInvoice": "Open payment request",
       "continueShopping": "Continue Shopping"
     },
     "countries": {
@@ -518,6 +518,8 @@
     "shippingAddress": "Shipping Address",
     "orderNotes": "Order Notes",
     "viewInvoice": "View Invoice",
+    "paymentRequest": "Open payment request",
+    "salesInvoicePdf": "Download sales invoice",
     "downloadPdf": "Download PDF",
     "paymentReceived": "Payment received",
     "invoiceSent": "Invoice sent",

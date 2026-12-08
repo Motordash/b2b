@@ -326,7 +326,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                 </svg>
-                View Invoice
+                {{ selectedInvoice.stripe_status === 'open' ? 'Open payment request' : 'View invoice' }}
               </a>
               <a v-if="selectedInvoice.invoice_pdf" :href="selectedInvoice.invoice_pdf" target="_blank" @click="downloadInvoice($event, selectedInvoice.invoice_pdf)"
                 class="inline-flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
@@ -334,7 +334,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                Download PDF
+                {{ selectedInvoice.invoice_pdf?.startsWith('/admin/invoices/') ? 'Download sales invoice' : 'Download PDF' }}
               </a>
               <button
                 class="ml-auto inline-flex items-center px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"

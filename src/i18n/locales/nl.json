@@ -459,15 +459,15 @@
       "shipping": "Verzending ({weight} kg)",
       "vat": "BTW (21%)",
       "total": "Totaal",
-      "invoicePayment": "B2B Factuurbetaling",
-      "invoiceMessage": "U ontvangt een factuur per e-mail met een betalingstermijn van 30 dagen.",
+      "invoicePayment": "Betaalverzoek via Stripe",
+      "invoiceMessage": "De vervaldatum staat op het betaalverzoek.",
       "placeOrder": "Plaats Bestelling",
-      "creatingInvoice": "Factuur aanmaken..."
+      "creatingInvoice": "Betaalverzoek voorbereiden…"
     },
     "success": {
       "title": "Bestelling succesvol geplaatst!",
-      "message": "Uw bestelling is geplaatst en een factuur wordt naar uw e-mailadres verzonden. U kunt de factuur ook online bekijken.",
-      "viewInvoice": "Bekijk Factuur",
+      "message": "Uw bestelling is geplaatst. Open het betaalverzoek om te betalen.",
+      "viewInvoice": "Open betaalverzoek",
       "continueShopping": "Verder winkelen"
     },
     "countries": {
@@ -518,6 +518,8 @@
     "shippingAddress": "Verzendadres",
     "orderNotes": "Bestelnotities",
     "viewInvoice": "Bekijk Factuur",
+    "paymentRequest": "Open betaalverzoek",
+    "salesInvoicePdf": "Download verkoopfactuur",
     "downloadPdf": "Download PDF",
     "paymentReceived": "Betaling ontvangen",
     "invoiceSent": "Factuur verzonden",

@@ -459,15 +459,15 @@
       "shipping": "Versand ({weight} kg)",
       "vat": "MwSt. (21%)",
       "total": "Gesamt",
-      "invoicePayment": "B2B-Rechnungszahlung",
-      "invoiceMessage": "Sie erhalten eine Rechnung per E-Mail mit 30 Tagen Zahlungsfrist.",
+      "invoicePayment": "Zahlungsaufforderung über Stripe",
+      "invoiceMessage": "Das Fälligkeitsdatum steht in der Zahlungsaufforderung.",
       "placeOrder": "Bestellung aufgeben",
-      "creatingInvoice": "Rechnung wird erstellt..."
+      "creatingInvoice": "Zahlungsaufforderung wird vorbereitet…"
     },
     "success": {
       "title": "Bestellung erfolgreich aufgegeben!",
-      "message": "Ihre Bestellung wurde aufgegeben und eine Rechnung wird an Ihre E-Mail-Adresse gesendet. Sie können die Rechnung auch online einsehen.",
-      "viewInvoice": "Rechnung ansehen",
+      "message": "Ihre Bestellung wurde aufgegeben. Öffnen Sie die Zahlungsaufforderung, um zu bezahlen.",
+      "viewInvoice": "Zahlungsaufforderung öffnen",
       "continueShopping": "Weiter einkaufen"
     },
     "countries": {
@@ -518,6 +518,8 @@
     "shippingAddress": "Lieferadresse",
     "orderNotes": "Bestellhinweise",
     "viewInvoice": "Rechnung ansehen",
+    "paymentRequest": "Zahlungsaufforderung öffnen",
+    "salesInvoicePdf": "Verkaufsrechnung herunterladen",
     "downloadPdf": "PDF herunterladen",
     "paymentReceived": "Zahlung erhalten",
     "invoiceSent": "Rechnung gesendet",

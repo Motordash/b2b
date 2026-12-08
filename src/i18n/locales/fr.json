@@ -459,15 +459,15 @@
       "shipping": "Livraison ({weight} kg)",
       "vat": "TVA (21%)",
       "total": "Total",
-      "invoicePayment": "Paiement par facture B2B",
-      "invoiceMessage": "Vous recevrez une facture par e-mail avec des conditions de paiement de 30 jours.",
+      "invoicePayment": "Demande de paiement via Stripe",
+      "invoiceMessage": "La date d’échéance figure sur la demande de paiement.",
       "placeOrder": "Passer la commande",
-      "creatingInvoice": "Création de la facture..."
+      "creatingInvoice": "Préparation de la demande de paiement…"
     },
     "success": {
       "title": "Commande passée avec succès !",
-      "message": "Votre commande a été passée et une facture sera envoyée à votre adresse e-mail. Vous pouvez également consulter la facture en ligne.",
-      "viewInvoice": "Voir la facture",
+      "message": "Votre commande a été passée. Ouvrez la demande de paiement pour payer.",
+      "viewInvoice": "Ouvrir la demande de paiement",
       "continueShopping": "Continuer les achats"
     },
     "countries": {
@@ -518,6 +518,8 @@
     "shippingAddress": "Adresse de livraison",
     "orderNotes": "Notes de commande",
     "viewInvoice": "Voir la facture",
+    "paymentRequest": "Ouvrir la demande de paiement",
+    "salesInvoicePdf": "Télécharger la facture de vente",
     "downloadPdf": "Télécharger le PDF",
     "paymentReceived": "Paiement reçu",
     "invoiceSent": "Facture envoyée",
