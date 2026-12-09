@@ -13,11 +13,12 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { expireCheckoutInvoices } from './services/checkout-expiry';
-import { createServiceAuthMiddleware } from '@b2b/types';
+import { createServiceAuthMiddleware, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
 import type { Env, StripeServiceResponse } from './types';
 import { StripeServiceError } from './types';
 
 // Import services
+import { checkoutStripeClient, verifyCheckoutCustomer } from './services/checkout-settlement';
 import * as CustomerService from './services/customer.service';
 import * as ProductService from './services/product.service';
 import * as InvoiceService from './services/invoice.service';
@@ -60,6 +61,19 @@ app.get('/health', (c) => {
 // ============================================================================
 // CUSTOMER ROUTES
 // ============================================================================
+
+// Read-only ownership check for an existing D1 identity before its first native ERP registration.
+app.post('/customers/verify-erp-account', async c => {
+  if (erpCheckoutMode(c.env) !== 'live') return c.notFound();
+  try {
+    const {customer, buyer} = await c.req.json();
+    if (typeof customer !== 'string' || typeof buyer !== 'string') return c.json({verified: false}, 422);
+    await verifyCheckoutCustomer(await checkoutStripeClient(c.env), customer, buyer, true);
+    return c.json({customer, buyer, verified: true});
+  } catch {
+    return c.json({verified: false}, 503);
+  }
+});
 
 // Create customer
 app.post('/customers', async (c) => {
@@ -324,6 +338,6 @@ app.onError((err, c) => {
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledController, env: Env) {
-    if (env.ERP_CHECKOUT_SWEEP_ENABLED === 'true') await expireCheckoutInvoices(env);
+    if (erpFeatureEnabled(env, env.ERP_CHECKOUT_SWEEP_ENABLED)) await expireCheckoutInvoices(env);
   },
 };

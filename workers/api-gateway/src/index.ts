@@ -9,6 +9,7 @@
  * This replaces the microservices proxy pattern with direct database access,
  * eliminating HTTP overhead and simplifying the codebase.
  */
+import { erpFeatureEnabled } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from './types';
 import { corsMiddleware } from './middleware/cors';
@@ -86,7 +87,7 @@ app.route('/api/invoices', invoicesRoutes);
 // ============================================================================
 app.use('/api/shopify/*', authMiddleware);
 app.all('/api/shopify/*', async (c) => {
-  if (c.env.ERP_CHECKOUT_ENABLED === 'true')
+  if (erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED))
     return c.json({ code: 'inventory/erpnext-managed' }, 410);
   const path = c.req.path.replace('/api/shopify', '');
   const url = new URL(c.req.url);

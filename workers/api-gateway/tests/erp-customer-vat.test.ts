@@ -7,7 +7,7 @@ vi.mock('../../stripe-service/src/utils/stripe.utils', () => ({getStripeClient: 
 
 const env = {ENVIRONMENT:'development', ERP_CUSTOMER_VAT_ENABLED:'true', ERP_CHECKOUT_ORIGIN:'http://127.0.0.1:8000',
   ERP_CHECKOUT_TOKEN:'fixture', ERP_CHECKOUT_STRIPE_ACCOUNT:'acct_fixture', STRIPE_SECRET_KEY:'sk_test_fixture', STRIPE_WEBHOOK_SECRET:'whsec_fixture'};
-const tax = {id:'txi_1', object:'tax_id', type:'eu_vat', value:'BE0123456789', customer:'cus_a'};
+const tax = {livemode:false,id:'txi_1', object:'tax_id', type:'eu_vat', value:'BE0123456789', customer:'cus_a'};
 function webhook(signingSecret: string) {
   const body = JSON.stringify({id:'evt_fixture',object:'event',livemode:false,type:'customer.tax_id.updated',
     data:{object:{...tax,verification:{status:'pending'}}}});

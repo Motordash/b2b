@@ -1,12 +1,14 @@
 import type { User } from '@b2b/types';
-import { provisionCheckoutCustomer } from '@b2b/types';
+import { erpCheckoutMode, provisionCheckoutCustomer } from '@b2b/types';
+import { callService } from './service-calls';
 import type { Env } from '../types';
 
 export function profileEmails(env: Env) {
   return env.ENVIRONMENT === 'development' ? (env.ERP_CUSTOMER_PROFILE_EMAILS || '').split(',').map(email => email.trim()).filter(Boolean) : [];
 }
 
-export function usesErpProfile(env: Env, email: string) {
+export function usesErpProfile(env: Env, email: string, role?: string) {
+  if (erpCheckoutMode(env) === 'live') return !role || role === 'customer';
   return profileEmails(env).includes(email);
 }
 
@@ -39,15 +41,23 @@ export function buildUserResponse(user: any) {
 }
 
 export function isErpCustomerPilot(env: Env, email: string) {
-  return env.ENVIRONMENT === 'development' && (email === env.ERP_CUSTOMER_PILOT_EMAIL || usesErpProfile(env, email));
+  return usesErpProfile(env, email) || (env.ENVIRONMENT === 'development' && email === env.ERP_CUSTOMER_PILOT_EMAIL);
 }
 
 export async function ensureErpCustomer(env: Env, user: User, operation?: {
   action: 'read' | 'update' | 'admin-update' | 'admin-read'; fields?: Record<string, string>;
 }) {
   const admin = operation?.action === 'admin-read' || operation?.action === 'admin-update';
-  if (!isErpCustomerPilot(env, user.email) || (user.role !== 'customer' && !admin)) return;
+  if (!isErpCustomerPilot(env, user.email) ||
+      (user.role !== 'customer' && (!admin || erpCheckoutMode(env) === 'live'))) return;
   if (!user.stripe_customer_id) throw new Error('Stripe customer acknowledgement missing');
+  if (!operation && erpCheckoutMode(env) === 'live') {
+    const identity = {customer: user.stripe_customer_id, buyer: user.id};
+    const verified = await callService<typeof identity, typeof identity & {verified: boolean}>(env.STRIPE_SERVICE,
+      env.SERVICE_SECRET, {path: '/customers/verify-erp-account', method: 'POST', body: identity});
+    if (!verified.ok || !verified.data?.verified || verified.data.buyer !== user.id ||
+        verified.data.customer !== user.stripe_customer_id) throw new Error('Stripe customer ownership is unconfirmed');
+  }
   const profile = await provisionCheckoutCustomer(env, {
     user_id: user.id,
     stripe_customer_id: user.stripe_customer_id,

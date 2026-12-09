@@ -1,10 +1,22 @@
 export interface CheckoutOriginEnv {
   ENVIRONMENT: string;
   ERP_CHECKOUT_ORIGIN?: string;
+  ERP_CHECKOUT_LIVE_ENABLED?: string;
   ERP_CHECKOUT_TOKEN?: string;
   ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN?: string;
   ERPNEXT_ACCESS_CLIENT_ID?: string;
   ERPNEXT_ACCESS_CLIENT_SECRET?: string;
+}
+
+/** Production switches the portal, catalogue and payment flow together. Development keeps its pilot flags. */
+export function erpCheckoutMode(env: CheckoutOriginEnv): 'live' | 'test' | undefined {
+  if (env.ENVIRONMENT === 'development') return 'test';
+  if (env.ENVIRONMENT === 'production' && env.ERP_CHECKOUT_LIVE_ENABLED === 'true') return 'live';
+}
+
+export function erpFeatureEnabled(env: CheckoutOriginEnv, sandboxFlag?: string) {
+  const mode = erpCheckoutMode(env);
+  return mode === 'live' || (mode === 'test' && sandboxFlag === 'true');
 }
 
 export class CheckoutClosedError extends Error {}
@@ -44,11 +56,11 @@ async function requestOrigin(
   payload: Record<string, unknown>,
 ) {
   const origin = env.ERP_CHECKOUT_ORIGIN;
-  if (env.ENVIRONMENT !== 'development' || !origin)
-    throw new Error('ERP checkout is unavailable');
+  const mode = erpCheckoutMode(env);
+  if (!mode || !origin) throw new Error('ERP checkout is unavailable');
   const url = new URL(origin);
-  const local = url.protocol === 'http:' && url.hostname === '127.0.0.1';
-  const remote = url.origin === 'https://b2b-erp-test.motordash.be';
+  const local = mode === 'test' && url.protocol === 'http:' && url.hostname === '127.0.0.1';
+  const remote = url.origin === (mode === 'live' ? 'https://b2b-erp.motordash.be' : 'https://b2b-erp-test.motordash.be');
   if (url.href !== url.origin + '/' || (!local && !remote))
     throw new Error('Invalid ERP checkout origin');
   const headers: Record<string, string> = {'Content-Type': 'application/json'};
@@ -193,6 +205,24 @@ export async function callCheckoutOrigin(
   return true;
 }
 
+
+export async function searchAdminCustomerAccounts(env: CheckoutOriginEnv, q: string): Promise<string[]> {
+  const ids: string[] = [];
+  let after = '';
+  for (;;) {
+    const page = await requestOrigin(env, 'admin-profile', {action: 'search', q, after});
+    if (!Array.isArray(page?.accounts) || page.accounts.length > 200)
+      throw new Error('ERP customer search unavailable');
+    for (const id of page.accounts) {
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) || id <= after)
+        throw new Error('Invalid ERP customer search identity');
+      ids.push(id);
+      after = id;
+    }
+    if (page.next === null) return ids;
+    if (page.accounts.length !== 200 || page.next !== after) throw new Error('Invalid ERP customer search cursor');
+  }
+}
 
 export async function provisionCheckoutCustomer(
   env: CheckoutOriginEnv, customer: {

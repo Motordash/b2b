@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import type { Env } from '../../types';
 import { adminMiddleware, type AuthenticatedUser } from '../../middleware/auth';
 import { createDb } from '@b2b/db';
-import { portalOrders } from '@b2b/types';
+import { portalOrders, erpFeatureEnabled } from '@b2b/types';
 import { portalInvoicePdf, adminInvoice } from '../../utils/portal-invoices';
 import { sql, eq, and, like, or, gte, lte, desc, asc } from '@b2b/db';
 import { orders, users, order_items, products } from '@b2b/db/schema';
@@ -46,7 +46,7 @@ invoicesRoutes.get('/', async (c) => {
 
     const db = createDb(c.env.DB);
 
-    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) {
       const result = await portalOrders(c.env, {buyer: userId, status, search, date_from: dateFrom,
         date_to: dateTo, sort: sortField, direction: sortOrder, limit, offset}, true);
       const rows = result.invoices;
@@ -211,7 +211,7 @@ invoicesRoutes.get('/:id', async (c) => {
 
     const db = createDb(c.env.DB);
 
-    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) {
       const result = await portalOrders(c.env, {id: invoiceId}, true);
       if (!result.order) return c.json({code: 'admin/invoice-not-found'}, 404);
       const invoice = adminInvoice(result.order);
@@ -352,7 +352,7 @@ invoicesRoutes.get('/stats/summary', async (c) => {
 
     const db = createDb(c.env.DB);
 
-    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) {
       return c.json({success: true, data: await portalOrders(c.env, {stats: true}, true)});
     }
     // Get overall statistics using Drizzle
@@ -408,7 +408,7 @@ invoicesRoutes.get('/stats/summary', async (c) => {
 });
 
 invoicesRoutes.get('/:id/pdf', async (c) => {
-  if (c.env.ERP_PORTAL_ORDERS_ENABLED !== 'true') return c.notFound();
+  if (!erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) return c.notFound();
   return portalInvoicePdf(c.env, {id: c.req.param('id')}, true);
 });
 

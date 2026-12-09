@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { expireCheckoutInvoices } from '../../stripe-service/src/services/checkout-expiry';
 import type { Env } from '../../stripe-service/src/types';
 const mocks = vi.hoisted(() => ({list:vi.fn(), ack:vi.fn(), retrieve:vi.fn(), void:vi.fn(), settle:vi.fn()}));
-vi.mock('@b2b/types',()=>({overdueCheckouts:mocks.list,callCheckoutOrigin:mocks.ack}));
+vi.mock('@b2b/types',async importOriginal => ({...await importOriginal<typeof import('@b2b/types')>(),overdueCheckouts:mocks.list,callCheckoutOrigin:mocks.ack}));
 vi.mock('../../stripe-service/src/services/checkout-settlement',()=>({
   checkoutStripeClient:async()=>({invoices:{retrieve:mocks.retrieve,voidInvoice:mocks.void}}),
   settleCheckoutInvoice:mocks.settle,

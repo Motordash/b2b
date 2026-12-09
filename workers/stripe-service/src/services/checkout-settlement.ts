@@ -1,7 +1,7 @@
 import type Stripe from 'stripe';
 import { createDb } from '@b2b/db';
 import { getOrderByStripeInvoiceId, updateOrder } from '@b2b/db/operations';
-import { callCheckoutOrigin, updatePortalArchive } from '@b2b/types';
+import { callCheckoutOrigin, erpCheckoutMode, updatePortalArchive } from '@b2b/types';
 import type { Env } from '../types';
 import { getStripeClient } from '../utils/stripe.utils';
 
@@ -13,20 +13,28 @@ export interface CheckoutInvoiceRef {
 }
 
 export async function checkoutStripeClient(env: Env) {
-  if (env.ENVIRONMENT !== 'development' || !env.ERP_CHECKOUT_STRIPE_ACCOUNT ||
-      !/^(?:rk|sk)_test_/.test(env.STRIPE_SECRET_KEY)) {
-    throw new Error('ERP checkout requires a configured Stripe sandbox');
+  const mode = erpCheckoutMode(env);
+  const expected = mode === 'live' ? env.ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT : env.ERP_CHECKOUT_STRIPE_ACCOUNT;
+  const keyMode = /^(?:rk|sk)_(test|live)_.+/.exec(env.STRIPE_SECRET_KEY || '')?.[1];
+  if (!mode || keyMode !== mode || !expected || (mode === 'live' && !/^acct_[a-zA-Z0-9]+$/.test(expected))) {
+    throw new Error('ERP checkout Stripe account or key mode is not configured');
   }
   const stripe = getStripeClient(env);
-  if ((await stripe.accounts.retrieve()).id !== env.ERP_CHECKOUT_STRIPE_ACCOUNT) {
-    throw new Error('ERP checkout Stripe sandbox account mismatch');
-  }
+  if ((await stripe.accounts.retrieve()).id !== expected) throw new Error('ERP checkout Stripe account mismatch');
   return stripe;
 }
 
-export function checkoutInvoiceReference(invoice: Stripe.Invoice): CheckoutInvoiceRef {
+export async function verifyCheckoutCustomer(stripe: Stripe, customerId: string, buyer: string, live: boolean) {
+  if (!customerId || !buyer) throw new Error('Stripe customer and portal account are required');
+  const customer = await stripe.customers.retrieve(customerId);
+  if (customer.deleted || customer.id !== customerId || customer.livemode !== live || customer.metadata.userId !== buyer)
+    throw new Error('Stripe customer does not belong to this portal account');
+}
+
+export function checkoutInvoiceReference(env: Env, invoice: Stripe.Invoice): CheckoutInvoiceRef {
   const checkout = invoice.metadata?.erp_checkout_id;
-  if (invoice.livemode !== false || invoice.metadata?.source !== 'b2b_order' ||
+  const mode = erpCheckoutMode(env);
+  if (!mode || invoice.livemode !== (mode === 'live') || (mode === 'live' && invoice.metadata?.erp_portal_order !== '1') || invoice.metadata?.source !== 'b2b_order' ||
       !checkout || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(checkout) ||
       typeof invoice.customer !== 'string' || !invoice.customer.startsWith('cus_') ||
       !invoice.id?.startsWith('in_')) {
@@ -41,9 +49,11 @@ export async function settleCheckoutInvoice(
   reference: CheckoutInvoiceRef,
   invoice: Stripe.Invoice | null,
 ) {
+  if (erpCheckoutMode(env) === 'live' && !reference.portal)
+    throw new Error('Live ERP settlement requires a native portal order');
   let paidAt: string | undefined;
   if (invoice) {
-    const actual = checkoutInvoiceReference(invoice);
+    const actual = checkoutInvoiceReference(env, invoice);
     if (actual.checkout_id !== reference.checkout_id || actual.invoice !== reference.invoice ||
         actual.customer !== reference.customer || invoice.currency !== 'eur') {
       throw new Error('Stripe invoice identity mismatch');

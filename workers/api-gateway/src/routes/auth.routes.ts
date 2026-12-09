@@ -457,7 +457,7 @@ auth.post('/validate', async (c) => {
       );
     }
 
-    if (usesErpProfile(c.env, payload.email)) {
+    if (usesErpProfile(c.env, payload.email, payload.role)) {
       const current = await getUserById(db, payload.uid);
       if (!current || current.is_active !== 1 || session.user_id !== current.id) return c.json({valid: false}, 401);
       await ensureErpCustomer(c.env, current, {action: 'read'});
@@ -548,7 +548,7 @@ auth.post('/refresh', async (c) => {
       );
     }
 
-    if (usesErpProfile(c.env, user.email)) await ensureErpCustomer(c.env, user, {action: 'read'});
+    if (usesErpProfile(c.env, user.email, user.role)) await ensureErpCustomer(c.env, user, {action: 'read'});
 
     // Generate new access token with same session
     const userClaims = buildUserClaims(user);
@@ -813,7 +813,7 @@ auth.get('/profile', async (c) => {
       );
     }
 
-    if (usesErpProfile(c.env, user.email)) {
+    if (usesErpProfile(c.env, user.email, user.role)) {
       const session = await getSessionById(db, payload.sessionId);
       if (!session || session.user_id !== user.id || new Date(session.expires_at) <= new Date() || user.is_active !== 1)
         return c.json({code: 'auth/session-expired'}, 401);
@@ -887,7 +887,7 @@ auth.patch('/profile', async (c) => {
 
     const current = await getUserById(db, payload.uid);
     if (!current) return c.json({code: 'auth/user-not-found'}, 404);
-    if (usesErpProfile(c.env, current.email)) {
+    if (usesErpProfile(c.env, current.email, current.role)) {
       const session = await getSessionById(db, payload.sessionId);
       if (!session || session.user_id !== current.id || new Date(session.expires_at) <= new Date() || current.is_active !== 1)
         return c.json({code: 'auth/session-expired'}, 401);

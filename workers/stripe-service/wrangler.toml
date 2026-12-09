@@ -23,6 +23,8 @@ service = "b2b-shopify-sync-service"
 
 [vars]
 ENVIRONMENT = "production"
+ERP_CHECKOUT_LIVE_ENABLED = "false"
+ERP_CHECKOUT_ORIGIN = "https://b2b-erp.motordash.be"
 STRIPE_API_VERSION = "2024-06-20"
 
 [observability]
@@ -81,6 +83,9 @@ invocation_logs = true
 #   wrangler secret put STRIPE_WEBHOOK_SECRET --env dev
 #   wrangler secret put STRIPE_SECRET_KEY (production)
 #   wrangler secret put STRIPE_WEBHOOK_SECRET (production)
+
+[triggers]
+crons = ["17 * * * *"]
 
 [env.dev.triggers]
 crons = ["17 * * * *"]

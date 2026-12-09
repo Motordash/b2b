@@ -18,7 +18,7 @@
 
 import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice, syncHistoricalInvoice } from '../services/checkout-settlement';
 import { Hono } from 'hono';
-import { syncErpCustomerVat } from '@b2b/types';
+import { syncErpCustomerVat, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
 import Stripe from 'stripe';
 import { createDb, eq } from '@b2b/db';
 import * as schema from '@b2b/db/schema';
@@ -70,13 +70,18 @@ webhooks.post('/', async (c) => {
 
     console.log(`[Webhook] ✅ Received verified event: ${event.type} (${event.id})`);
 
+    const mode = erpCheckoutMode(c.env);
+    const live = mode === 'live';
+    const account = live ? c.env.ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT : c.env.ERP_CHECKOUT_STRIPE_ACCOUNT;
+    const matchesProfile = mode && event.livemode === live && (!event.account || event.account === account);
     const invoice = event.data.object as Stripe.Invoice;
     const checkout = invoice.object === 'invoice' && invoice.metadata?.erp_checkout_id;
     if (checkout) {
-      if (event.livemode || invoice.metadata?.source !== 'b2b_order') return c.json({ error: 'Unexpected ERP invoice' }, 400);
+      if (!matchesProfile || invoice.livemode !== live || invoice.metadata?.source !== 'b2b_order' ||
+          (live && invoice.metadata?.erp_portal_order !== '1')) return c.json({ error: 'Unexpected ERP invoice' }, 400);
       if (['invoice.paid', 'invoice.voided', 'invoice.deleted'].includes(event.type)) {
         try {
-          const reference = checkoutInvoiceReference(invoice);
+          const reference = checkoutInvoiceReference(c.env, invoice);
           const stripe = await checkoutStripeClient(c.env);
           const verified = event.type === 'invoice.deleted' ? null : await stripe.invoices.retrieve(reference.invoice);
           await settleCheckoutInvoice(c.env, reference, verified);
@@ -87,23 +92,35 @@ webhooks.post('/', async (c) => {
       return c.json({ received: true });
     }
 
-    if (c.env.ENVIRONMENT === 'development' && c.env.ERP_CUSTOMER_VAT_ENABLED === 'true' &&
+    if (live && invoice.object === 'invoice') {
+      if (!matchesProfile || invoice.livemode !== true) return c.json({error: 'Unexpected Stripe invoice mode'}, 400);
+      if (['invoice.paid', 'invoice.voided', 'invoice.deleted'].includes(event.type)) {
+        const previous = await getOrderByStripeInvoiceId(createDb(c.env.DB), invoice.id);
+        const status = event.type === 'invoice.paid' ? 'paid' : 'void';
+        if (previous?.stripe_status === status) return c.json({received: true});
+        if (previous || invoice.metadata?.source === 'b2b_order')
+          return c.json({error: 'Historical B2B invoice requires reconciliation'}, 503);
+      }
+      return c.json({received: true});
+    }
+
+    if (erpFeatureEnabled(c.env, c.env.ERP_CUSTOMER_VAT_ENABLED) &&
         ['customer.tax_id.created', 'customer.tax_id.updated', 'customer.tax_id.deleted'].includes(event.type)) {
-      if (event.livemode) return c.json({error: 'Unexpected live tax event'}, 400);
+      if (!matchesProfile) return c.json({error: 'Unexpected Stripe tax event'}, 400);
       const eventTax = event.data.object as Stripe.TaxId;
       if (eventTax.type === 'eu_vat' && typeof eventTax.customer === 'string') {
         try {
-          const sandbox = await checkoutStripeClient(c.env);
+          const accountClient = await checkoutStripeClient(c.env);
           let tax = eventTax;
           let deleted = event.type === 'customer.tax_id.deleted';
           if (!deleted) {
-            try { tax = await sandbox.customers.retrieveTaxId(eventTax.customer, eventTax.id); }
+            try { tax = await accountClient.customers.retrieveTaxId(eventTax.customer, eventTax.id); }
             catch (err) {
               if (!(err instanceof Stripe.errors.StripeInvalidRequestError && err.code === 'resource_missing')) throw err;
               deleted = true;
             }
           }
-          if (tax.customer !== eventTax.customer || tax.id !== eventTax.id || tax.type !== 'eu_vat')
+          if (tax.livemode !== live || eventTax.livemode !== live || tax.customer !== eventTax.customer || tax.id !== eventTax.id || tax.type !== 'eu_vat')
             throw new Error('Stripe tax identity mismatch');
           const handled = await syncErpCustomerVat(c.env, {
             stripe_customer_id: eventTax.customer, tax_record: tax.id, tax_number: tax.value,
@@ -111,11 +128,19 @@ webhooks.post('/', async (c) => {
             verified_name: tax.verification?.verified_name, verified_address: tax.verification?.verified_address,
           });
           if (handled) return c.json({received: true});
+          if (live) {
+            const owner = await accountClient.customers.retrieve(eventTax.customer);
+            if (!owner.deleted && owner.livemode && owner.metadata.source === 'b2b_stripe_service')
+              return c.json({error: 'ERP customer registration pending'}, 503);
+            return c.json({received: true});
+          }
         } catch {
           return c.json({error: 'Retry ERP customer tax verification'}, 503);
         }
       }
     }
+
+    if (live) return c.json({received: true});
 
     // Check if we've already processed this event (idempotency)
     const db = createDb(c.env.DB);

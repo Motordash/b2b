@@ -36,6 +36,8 @@ binding = "EMAIL_QUEUE"
 # Production vars (used when no --env specified)
 [vars]
 ENVIRONMENT = "production"
+ERP_CHECKOUT_LIVE_ENABLED = "false"
+ERP_CHECKOUT_ORIGIN = "https://b2b-erp.motordash.be"
 ALLOWED_ORIGINS = "https://4tparts.com"
 
 # ============================================================================

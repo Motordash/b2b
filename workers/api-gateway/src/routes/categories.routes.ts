@@ -7,7 +7,7 @@
 
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
-import { InvalidChannelPolicy, requestErpCatalog } from '@b2b/types';
+import { InvalidChannelPolicy, requestErpCatalog, erpFeatureEnabled } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getCategories,
@@ -27,7 +27,7 @@ const categories = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 categories.use('*', async (c, next) => {
   if (c.req.method === 'GET') return next();
   if (c.get('user')?.role !== 'admin') return c.json({error: 'forbidden'}, 403);
-  if (c.env.ERP_CATALOG_ENABLED === 'true') {
+  if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
     const suffix = new URL(c.req.url).pathname.replace(/^.*\/categories\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
     const method = c.req.method;
     const body = method === 'DELETE' ? {} : await c.req.json();
@@ -60,7 +60,7 @@ categories.use('*', async (c, next) => {
  */
 categories.get('/', async (c) => {
   try {
-    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const management = c.get('user')?.role === 'admin' && c.req.query('active') === 'false';
       const result = management ? await requestErpCatalog(c.env, 'catalog_category_admin', {op:'list'})
         : await requestErpCatalog(c.env, 'catalog_categories', {});
@@ -110,7 +110,7 @@ categories.get('/', async (c) => {
  */
 categories.get('/tree', async (c) => {
   try {
-    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const result = await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
       c.header('Cache-Control', 'no-store');
@@ -145,7 +145,7 @@ categories.get('/tree', async (c) => {
  */
 categories.get('/:id', async (c) => {
   try {
-    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const result = await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
       c.header('Cache-Control', 'no-store');

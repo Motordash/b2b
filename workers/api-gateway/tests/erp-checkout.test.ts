@@ -162,7 +162,7 @@ it.runIf(Boolean(nativeRunner && nativeCwd)).each([
   const fixture = nativeProof('prepare');
   const runtime = {...env, ERP_CHECKOUT_TOKEN: 'native-fixture-only'};
   stubs.account.mockResolvedValue({id:'acct_fixture'});
-  const invoice = {...stripeInvoice(status), id: fixture.invoice, customer: fixture.customer,
+  const invoice = {...stripeInvoice(status), id: fixture.invoice, customer: fixture.customer, amount_paid: fixture.amount,
     metadata: {source:'b2b_order',erp_checkout_id:fixture.checkout_id}};
   stubs.retrieve.mockResolvedValue(invoice);
   stubs.lookupOrder.mockReturnValue({id:fixture.checkout_id,stripe_status:'open'});
@@ -177,8 +177,8 @@ it.runIf(Boolean(nativeRunner && nativeCwd)).each([
     expect((await webhook(event,status,true,invoice,runtime)).status).toBe(200);
     const paid = event === 'invoice.paid';
     expect(nativeProof('observe',fixture.checkout_id)).toEqual({
-      state: paid ? 'paid' : 'void', docstatus: paid ? 1 : null, paid: paid ? [[100]] : [],
-      released: !paid, physical: 10,
+      state: paid ? 'paid' : 'void', docstatus: paid ? 1 : null, paid: paid ? [[fixture.amount]] : [],
+      sales_invoices: paid ? 1 : 0, payment_entries: paid ? 1 : 0, released: !paid, physical: 10,
     });
   } finally {
     expect(nativeProof('cleanup',fixture.checkout_id)).toEqual({cleaned:true});

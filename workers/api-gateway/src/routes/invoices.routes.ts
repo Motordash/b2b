@@ -11,7 +11,16 @@
  * - Standalone products: Check D1 stock → Create invoice → Stripe payment webhook → Update D1 stock
  */
 
-import { callCheckoutOrigin, CheckoutClosedError, CustomerProfileError, fetchPortalQuote, reservePortalOrder, portalOrders } from '@b2b/types';
+import {
+  callCheckoutOrigin,
+  CheckoutClosedError,
+  CustomerProfileError,
+  fetchPortalQuote,
+  reservePortalOrder,
+  portalOrders,
+  erpFeatureEnabled,
+  erpCheckoutMode,
+} from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { createDb } from '@b2b/db';
@@ -213,7 +222,7 @@ async function validateStock(
  * 4. Stripe payment webhook → Update D1 stock
  */
 invoices.post('/quote', requireStripeCustomerMiddleware, async c => {
-  if (c.env.ERP_PORTAL_ORDERS_ENABLED !== 'true') return c.notFound();
+  if (!erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) return c.notFound();
   const user = c.get('user');
   if (user.role !== 'customer' || !user.isVerified) return c.json({message:'Account niet vrijgegeven.'}, 403);
   const input = await c.req.json().catch(() => null);
@@ -251,12 +260,13 @@ invoices.post('/', requireStripeCustomerMiddleware, async (c) => {
       );
     }
 
-    const reserved = c.env.ERP_CHECKOUT_ENABLED === 'true';
-    const portal = c.env.ERP_PORTAL_ORDERS_ENABLED === 'true';
+    const reserved = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
+    const portal = erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED);
     const pilotMatches = (!c.env.ERP_CHECKOUT_PILOT_USER || user.userId === c.env.ERP_CHECKOUT_PILOT_USER) &&
       (!c.env.ERP_CHECKOUT_PILOT_EMAIL || user.email === c.env.ERP_CHECKOUT_PILOT_EMAIL);
     const testBuyer = Boolean(c.env.ERP_CHECKOUT_PILOT_EMAIL && pilotMatches) || usesErpProfile(c.env, user.email);
-    if (reserved && (portal ? !(c.env.ENVIRONMENT === 'development' && user.isVerified && user.role === 'customer' && testBuyer) : !pilotMatches)) {
+    const allowedBuyer = user.isVerified && user.role === 'customer' && (erpCheckoutMode(c.env) === 'live' || testBuyer);
+    if (reserved && (portal ? !allowedBuyer : !pilotMatches)) {
       return c.json({ code: 'invoices/checkout-not-enabled', message: 'Dit account heeft nog geen toegang tot de ERP-checkout.' }, 403);
     }
     if (portal && !reserved) throw new Error('ERP checkout is required for ERP order history');
@@ -539,7 +549,7 @@ invoices.get('/', requireStripeCustomerMiddleware, async (c) => {
     const limit = parseInt(url.searchParams.get('limit') || '50');
     const offset = parseInt(url.searchParams.get('offset') || '0');
 
-    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) {
       return c.json(await portalOrders(c.env, {buyer: user.userId, limit, offset}));
     }
     const orders = await getOrdersWithItemsByUserId(db, user.userId, limit, offset);
@@ -603,7 +613,7 @@ invoices.get('/:id', requireStripeCustomerMiddleware, async (c) => {
     const db = createDb(c.env.DB);
     const orderId = c.req.param('id');
 
-    if (c.env.ERP_PORTAL_ORDERS_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) {
       const result = await portalOrders(c.env, {buyer: user.userId, id: orderId});
       return result.order ? c.json(result.order) : c.json({code: 'orders/not-found'}, 404);
     }
@@ -678,7 +688,7 @@ invoices.get('/:id', requireStripeCustomerMiddleware, async (c) => {
 });
 
 invoices.get('/:id/pdf', requireStripeCustomerMiddleware, async (c) => {
-  if (c.env.ERP_PORTAL_ORDERS_ENABLED !== 'true') return c.notFound();
+  if (!erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) return c.notFound();
   return portalInvoicePdf(c.env, {id: c.req.param('id'), buyer: c.get('user').userId});
 });
 

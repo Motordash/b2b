@@ -7,7 +7,7 @@
 
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { Env, ContextVariables } from '../types';
-import { checkoutAvailability, requestErpCatalog } from '@b2b/types';
+import { checkoutAvailability, requestErpCatalog, erpFeatureEnabled } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getProducts,
@@ -51,7 +51,7 @@ function projectErpStock<T extends CatalogRow>(product: T, stock: number, varian
 }
 
 async function catalogStock<T extends CatalogRow>(env: Env, products: T[], availability?: Awaited<ReturnType<typeof checkoutAvailability>>) {
-  if (env.ERP_CHECKOUT_ENABLED !== 'true')
+  if (!erpFeatureEnabled(env, env.ERP_CHECKOUT_ENABLED))
     return products.map(product => projectStock(product, product.inventory?.stock ?? 0));
   if (!products.length) return [];
   const { stocks, variants } = availability ?? await checkoutAvailability(env, products.map(product => product.id));
@@ -76,7 +76,7 @@ function logErpCatalogError(error: unknown) {
  */
 products.get('/', async (c) => {
   try {
-    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const q = c.req.query();
       const page = await requestErpCatalog(c.env, 'catalog_list', {
         q: q.search ?? '', category: q.category_id ?? '', brand: q.brand ?? '',
@@ -89,7 +89,7 @@ products.get('/', async (c) => {
     }
     const db = createDb(c.env.DB);
     const url = new URL(c.req.url);
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const erp = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
 
     const options: GetProductsOptions = {
       limit: parseInt(url.searchParams.get('limit') || '50'),
@@ -125,7 +125,7 @@ products.get('/', async (c) => {
       offset: options.offset,
     });
   } catch (error: any) {
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED)) {
       logErpCatalogError(error);
       return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
     }
@@ -147,7 +147,7 @@ products.get('/', async (c) => {
  */
 products.get('/category/:categoryId', async (c) => {
   try {
-    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const category = c.req.param('categoryId');
       const page = await requestErpCatalog(c.env, 'catalog_list', {
         category, limit: Number(c.req.query('limit') ?? 50), offset: Number(c.req.query('offset') ?? 0),
@@ -162,7 +162,7 @@ products.get('/category/:categoryId', async (c) => {
     const limit = parseInt(url.searchParams.get('limit') || '50');
     const offset = parseInt(url.searchParams.get('offset') || '0');
 
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const erp = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
     const productsList = await getProductsByCategory(db, categoryId, limit, offset, !erp);
     if (erp) c.header('Cache-Control', 'no-store');
     const productsWithInventory = await catalogStock(c.env, productsList);
@@ -172,7 +172,7 @@ products.get('/category/:categoryId', async (c) => {
       category_id: categoryId,
     });
   } catch (error: any) {
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED)) {
       logErpCatalogError(error);
       return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
     }
@@ -194,7 +194,7 @@ products.get('/category/:categoryId', async (c) => {
  */
 products.get('/:id', async (c) => {
   try {
-    if (c.env.ERP_CATALOG_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const result = await requestErpCatalog(c.env, 'catalog_detail', {id: c.req.param('id')});
       c.header('Cache-Control', 'no-store');
       return result?.product ? c.json(result.product) : c.json({error: 'products/not-found'}, 404);
@@ -202,7 +202,7 @@ products.get('/:id', async (c) => {
     const db = createDb(c.env.DB);
     const productId = c.req.param('id');
 
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const erp = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
     const product = await getProductWithDetails(db, productId, !erp);
 
     if (!product) {
@@ -219,7 +219,7 @@ products.get('/:id', async (c) => {
     const [result] = await catalogStock(c.env, [product]);
     return c.json(result);
   } catch (error: any) {
-    if (c.env.ERP_CHECKOUT_ENABLED === 'true') {
+    if (erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED)) {
       logErpCatalogError(error);
       return c.json({ error: 'Voorraad tijdelijk niet beschikbaar.' }, 503);
     }
@@ -243,7 +243,7 @@ products.get('/:id', async (c) => {
 const requireCatalogAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> =
   async (c, next) => {
     if (c.get('user')?.role !== 'admin') return c.json({ error: 'forbidden' }, 403);
-    if (c.env.ERP_CATALOG_ENABLED === 'true') return c.json({ error: 'USE_ERP_CATALOG' }, 409);
+    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({ error: 'USE_ERP_CATALOG' }, 409);
     await next();
   };
 
@@ -260,7 +260,7 @@ const requireCatalogAdmin: MiddlewareHandler<{ Bindings: Env; Variables: Context
 products.post('/', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const erp = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
     const body = await c.req.json();
 
     // Validate required fields
@@ -438,7 +438,7 @@ products.post('/', requireCatalogAdmin, async (c) => {
 products.patch('/:id', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const erp = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
     const productId = c.req.param('id');
     const body = await c.req.json();
 
@@ -725,7 +725,7 @@ products.patch('/:id', requireCatalogAdmin, async (c) => {
 products.delete('/:id', requireCatalogAdmin, async (c) => {
   try {
     const db = createDb(c.env.DB);
-    const erp = c.env.ERP_CHECKOUT_ENABLED === 'true';
+    const erp = erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED);
     const productId = c.req.param('id');
 
     const existing = await getProductById(db, productId, !erp);

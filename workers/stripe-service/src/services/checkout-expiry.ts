@@ -1,4 +1,4 @@
-import { callCheckoutOrigin, overdueCheckouts } from '@b2b/types';
+import { callCheckoutOrigin, erpCheckoutMode, overdueCheckouts } from '@b2b/types';
 import type { Env } from '../types';
 import { checkoutStripeClient, settleCheckoutInvoice } from './checkout-settlement';
 
@@ -18,7 +18,9 @@ export async function expireCheckoutInvoices(env: Env) {
         let invoice = await stripe.invoices.retrieve(row.invoice);
         const reference = {...row, invoice: row.invoice,
           ...(invoice.metadata?.erp_portal_order === '1' ? {portal: true} : {})};
-        if (invoice.livemode || invoice.customer !== row.customer || invoice.metadata?.erp_checkout_id !== row.checkout_id)
+        if (invoice.id !== row.invoice || invoice.livemode !== (erpCheckoutMode(env) === 'live') ||
+            (erpCheckoutMode(env) === 'live' && (invoice.metadata?.erp_portal_order !== '1' || invoice.metadata?.source !== 'b2b_order')) ||
+            invoice.customer !== row.customer || invoice.metadata?.erp_checkout_id !== row.checkout_id)
           throw new Error('Invoice identity mismatch');
         if (invoice.status === 'draft') {
           // A bound, abandoned draft is never released until Stripe confirms deletion.

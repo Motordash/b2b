@@ -1,0 +1,173 @@
+import { createHmac } from 'node:crypto';
+import { afterEach, expect, it, vi } from 'vitest';
+import { checkoutAvailability, erpFeatureEnabled, listChannelPolicies } from '@b2b/types';
+import checkout from '../src/routes/invoices.routes';
+import admin from '../src/routes/admin/admin.routes';
+import { ensureErpCustomer } from '../src/utils/erp-profile';
+import stripeWorker from '../../stripe-service/src/index';
+import webhooks from '../../stripe-service/src/routes/webhooks.routes';
+import { checkoutStripeClient } from '../../stripe-service/src/services/checkout-settlement';
+import { createInvoiceWithItems } from '../../stripe-service/src/services/invoice.service';
+import type { Env as GatewayEnv } from '../src/types';
+import type { Env as StripeEnv } from '../../stripe-service/src/types';
+
+const mocks = vi.hoisted(() => ({account: vi.fn(), retrieve: vi.fn(), customer: vi.fn(), draft: vi.fn(),
+  getUsers: vi.fn(), previous: vi.fn(), session: vi.fn(), write: vi.fn()}));
+vi.mock('../../stripe-service/src/utils/stripe.utils', () => ({
+  validateRequired: () => undefined,
+  getStripeClient: () => ({accounts: {retrieve: mocks.account}, invoices: {retrieve: mocks.retrieve, create: mocks.draft},
+    customers: {retrieve: mocks.customer}}),
+}));
+vi.mock('../src/middleware/auth', () => ({
+  requireStripeCustomerMiddleware: async (c: any, next: any) => {
+    c.set('user', {userId: buyer, stripeCustomerId: 'cus_fixture', email: 'account@example.invalid',
+      role: 'customer', isVerified: true, ...mocks.session()}); await next();
+  },
+  adminMiddleware: async (c: any, next: any) => c.req.header('X-Fixture-Role') === 'admin' ? next() : c.json({}, 403),
+}));
+vi.mock('@b2b/db', () => ({createDb: () => ({})}));
+vi.mock('@b2b/db/operations/users', () => ({getUsers: mocks.getUsers}));
+vi.mock('@b2b/db/operations', async load => ({
+  ...await load<typeof import('@b2b/db/operations')>(), getOrderByStripeInvoiceId: mocks.previous,
+  createOrder: mocks.write, createCheckoutOrder: mocks.write, updateOrder: mocks.write,
+}));
+const buyer = '77777777-1111-4000-8000-012345678901';
+const id = 'feedbeef-0123-4000-8000-012345678901';
+const origin = 'https://b2b-erp.motordash.be';
+const devOrigin = 'https://b2b-erp-test.motordash.be';
+const live = {ENVIRONMENT:'production', ERP_CHECKOUT_LIVE_ENABLED:'true', ERP_CHECKOUT_ORIGIN:origin,
+  ERPNEXT_ACCESS_CLIENT_ID:'fixture-gateway', ERPNEXT_ACCESS_CLIENT_SECRET:'fixture-access',
+  ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN:'fixture-admin', ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT:'acct_LiveFixture',
+  ERP_CHECKOUT_STRIPE_ACCOUNT:'acct_SandboxFixture', STRIPE_SECRET_KEY:'rk_live_fixture',
+  STRIPE_WEBHOOK_SECRET:'whsec_fixture', ERP_CHECKOUT_PILOT_EMAIL:'only-sandbox@example.invalid',
+} as unknown as GatewayEnv & StripeEnv;
+const dev = {...live, ENVIRONMENT:'development' as const, ERP_CHECKOUT_LIVE_ENABLED:undefined,
+  ERP_CHECKOUT_ORIGIN: devOrigin, STRIPE_SECRET_KEY:'sk_test_fixture'};
+const invoice = {id:'in_fixture', object:'invoice', customer:'cus_fixture', status:'paid', livemode:true,
+  currency:'eur', amount_paid:100, amount_remaining:0, paid_out_of_band:false,
+  status_transitions:{paid_at:Math.floor(Date.now()/1000)},
+  metadata:{source:'b2b_order',erp_checkout_id:id,erp_portal_order:'1'}};
+
+afterEach(() => {vi.resetAllMocks(); vi.unstubAllGlobals()});
+
+it('keeps production closed by default even if sandbox features were set', async () => {
+  const disabled = {...live, ERP_CHECKOUT_LIVE_ENABLED:undefined};
+  vi.stubGlobal('fetch', vi.fn());
+  expect(erpFeatureEnabled(disabled, 'true')).toBe(false);
+  await expect(checkoutAvailability(disabled)).rejects.toThrow();
+  await expect(checkoutStripeClient(disabled)).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled(); expect(mocks.account).not.toHaveBeenCalled();
+});
+
+it.each([[live, devOrigin], [live,'http://127.0.0.1:8000'], [live,origin+'/other'], [dev,origin],
+  [live,'https://b2b-erp.motordash.be.invalid'], [live,'https://user@b2b-erp.motordash.be'],
+] as const)('refuses a cross-environment or noncanonical ERP origin', async (env, wrong) => {
+  vi.stubGlobal('fetch', vi.fn());
+  await expect(checkoutAvailability({...env, ERP_CHECKOUT_ORIGIN:wrong})).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('requires both Access credentials and the separate channel secret for operator writes', async () => {
+  vi.stubGlobal('fetch', vi.fn());
+  await expect(checkoutAvailability({...live, ERPNEXT_ACCESS_CLIENT_SECRET:undefined})).rejects.toThrow();
+  await expect(listChannelPolicies({...live, ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN:undefined}, {})).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([[live,'sk_test_wrong'],[dev,'sk_live_wrong'],[live,'pk_live_wrong']] as const)('refuses a wrong key before calling Stripe', async (env,key) => {
+  await expect(checkoutStripeClient({...env, STRIPE_SECRET_KEY:key})).rejects.toThrow();
+  expect(mocks.account).not.toHaveBeenCalled();
+});
+it('matches a dedicated configured account against Stripe in each mode', async () => {
+  await expect(checkoutStripeClient({...live,ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT:undefined})).rejects.toThrow();
+  expect(mocks.account).not.toHaveBeenCalled();
+  mocks.account.mockResolvedValue({id:'acct_SandboxFixture'});
+  await expect(checkoutStripeClient(live)).rejects.toThrow();
+  await expect(checkoutStripeClient(dev)).resolves.toBeTruthy();
+  mocks.account.mockResolvedValue({id:'acct_LiveFixture'});
+  await expect(checkoutStripeClient(live)).resolves.toBeTruthy();
+});
+
+it('sends an ordinary verified production buyer to the native reservation even with all pilot flags absent', async () => {
+  const api=vi.fn().mockResolvedValue(new Response(null,{status:409})); vi.stubGlobal('fetch',api);
+  const cart={checkout_id:id,items:[{stripe_price_id:'erp_fixture',quantity:1,metadata:{product_id:'TP-FIX'}}]};
+  const post=()=>checkout.request('/',{method:'POST', body:JSON.stringify(cart)},live);
+  expect((await post()).status).toBe(409);
+  expect(api.mock.calls[0][0]).toBe(origin+'/checkout/reserve');
+  const req=api.mock.calls[0][1]; expect(req.redirect).toBe('manual');
+  expect(req.headers['CF-Access-Client-Id']).toBe('fixture-gateway');
+  expect(JSON.parse(req.body).portal.buyer).toBe(buyer);
+  mocks.session.mockReturnValue({isVerified:false}); expect((await post()).status).toBe(403);
+  mocks.session.mockReturnValue({role:'admin'}); expect((await post()).status).toBe(403);
+  expect(api).toHaveBeenCalledOnce(); expect(mocks.write).not.toHaveBeenCalled();
+});
+
+it('uses authoritative native company-name matches for live admin searches', async () => {
+  const api=vi.fn().mockResolvedValue(Response.json({accounts:[buyer],next:null})); vi.stubGlobal('fetch',api);
+  mocks.getUsers.mockResolvedValue({users:[],total:0});
+  expect((await admin.request('/users?search=Updated',{},live)).status).toBe(403);
+  expect((await admin.request('/users?search=Updated',{headers:{'X-Fixture-Role':'admin'}},live)).status).toBe(200);
+  expect(api.mock.calls[0][0]).toBe(origin+'/checkout/reserve?view=admin-profile');
+  expect(api.mock.calls[0][1].headers['X-Checkout-Channel-Key']).toBe('fixture-admin');
+  expect(mocks.getUsers.mock.calls[0][1].nativeSearch).toEqual({allCustomers:true,accounts:[],matches:[buyer]});
+});
+
+function event(object: any, mode=true, account?: string) {
+  const ts=Math.floor(Date.now()/1000);
+  const body=JSON.stringify({id:'evt_fixture', object:'event', type:'invoice.paid',livemode:mode,account,data:{object}});
+  const signature=createHmac('sha256',live.STRIPE_WEBHOOK_SECRET).update(ts+'.'+body).digest('hex');
+  return webhooks.request('/',{method:'POST',headers:{'stripe-signature':'t='+ts+',v1='+signature},body},live);
+}
+it('accepts a signed live invoice only when its account, mode and retrieved payment agree', async () => {
+  const api=vi.fn().mockResolvedValue(Response.json({state:'paid'})); vi.stubGlobal('fetch',api);
+  mocks.account.mockResolvedValue({id:'acct_LiveFixture'});
+  expect((await event(invoice,false)).status).toBe(400);
+  expect((await event({...invoice,livemode:false})).status).toBe(400);
+  expect((await event(invoice,true,'acct_Another')).status).toBe(400);
+  expect(mocks.retrieve).not.toHaveBeenCalled();
+  mocks.retrieve.mockResolvedValueOnce({...invoice,livemode:false});
+  expect((await event(invoice)).status).toBe(503); expect(api).not.toHaveBeenCalled();
+  mocks.retrieve.mockResolvedValue(invoice);
+  expect((await event(invoice,true,'acct_LiveFixture')).status).toBe(200);
+  expect(api.mock.calls[0][0]).toBe(origin+'/checkout/paid');
+  expect(mocks.previous).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
+});
+it('holds pre-cutover unresolved invoices for reconciliation without another stock write', async () => {
+  vi.stubGlobal('fetch',vi.fn());
+  const old={...invoice,metadata:{source:'b2b_order'}};
+  mocks.previous.mockResolvedValueOnce({stripe_status:'open'}).mockResolvedValueOnce({stripe_status:'paid'});
+  expect((await event(old)).status).toBe(503);
+  expect((await event(old)).status).toBe(200);
+  expect(fetch).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
+});
+it('requires a native company and matching live Stripe customer before creating a draft', async () => {
+  mocks.account.mockResolvedValue({id:'acct_LiveFixture'});
+  const request={checkout_id:id, portal_order:true,user_id:buyer,customer_id:'cus_fixture',
+    items:[{stripe_price_id:'erp_fixture',unit_cents:100,quantity:1,metadata:{product_id:'TP-FIX'}}]};
+  const api=vi.fn(); vi.stubGlobal('fetch',api);
+  const owner={checkout_id:id,buyer,customer:'cus_fixture'};
+  api.mockResolvedValueOnce(Response.json({...owner,native_contact:false}));
+  await expect(createInvoiceWithItems(live,request)).rejects.toThrow();
+  expect(mocks.customer).not.toHaveBeenCalled();
+  api.mockResolvedValueOnce(Response.json({...owner,native_contact:true}));
+  mocks.customer.mockResolvedValue({id:'cus_fixture',livemode:false,metadata:{userId:buyer}});
+  await expect(createInvoiceWithItems(live,request)).rejects.toThrow();
+  expect(mocks.draft).not.toHaveBeenCalled();
+});
+
+it('checks existing customer ownership through the signed internal Stripe binding before native provisioning', async () => {
+  const account = {id:buyer, role:'customer', email:'existing@example.invalid', stripe_customer_id:'cus_fixture'} as any;
+  const env = {...live, SERVICE_SECRET:'fixture-internal'};
+  const binding = vi.fn((request: Request) => stripeWorker.fetch(request, env));
+  const gateway = {...env, STRIPE_SERVICE:{fetch:binding}} as unknown as GatewayEnv;
+  const api=vi.fn().mockResolvedValue(Response.json({user_id:buyer,customer:'NATIVE',
+    profile:{profile_source:'erpnext',can_edit_company:true}}));
+  vi.stubGlobal('fetch',api); mocks.account.mockResolvedValue({id:'acct_LiveFixture'});
+  mocks.customer.mockResolvedValueOnce({id:'cus_fixture',livemode:true,metadata:{userId:'other'}});
+  await expect(ensureErpCustomer(gateway,account)).rejects.toThrow();
+  expect(api).not.toHaveBeenCalled();
+  mocks.customer.mockResolvedValue({id:'cus_fixture',livemode:true,metadata:{userId:buyer}});
+  await ensureErpCustomer(gateway,account);
+  expect(api.mock.calls[0][0]).toBe(origin+'/checkout/customer');
+  expect(account.profile_source).toBe('erpnext');
+});

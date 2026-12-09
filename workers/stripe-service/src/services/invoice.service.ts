@@ -14,8 +14,8 @@
  * Maintains exact compatibility with Firebase Functions implementation
  */
 
-import { authorizePortalDraft, callCheckoutOrigin } from '@b2b/types';
-import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice } from './checkout-settlement';
+import { authorizePortalDraft, callCheckoutOrigin, erpCheckoutMode } from '@b2b/types';
+import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice, verifyCheckoutCustomer } from './checkout-settlement';
 import { createDb, eq, and } from '@b2b/db';
 import { orders } from '@b2b/db/schema';
 import { getOrderByStripeInvoiceId } from '@b2b/db/operations';
@@ -124,17 +124,16 @@ export async function createInvoiceWithItems(
       throw new Error('Invoice must have at least one item');
     }
 
+    const live = erpCheckoutMode(env) === 'live';
+    if (live && (!input.checkout_id || !input.portal_order)) throw new Error('A native ERP reservation is required');
     if (input.portal_order && (!input.checkout_id || input.items.some(item =>
       !Number.isSafeInteger(item.unit_cents) || item.unit_cents! < 0 ||
       !Number.isSafeInteger(item.quantity) || item.quantity < 1))) throw new Error('Invalid ERP order quote');
     const stripe = input.checkout_id ? await checkoutStripeClient(env) : getStripeClient(env);
     if (input.portal_order && input.checkout_id) {
       const nativeContact = await authorizePortalDraft(env, input.checkout_id, input.user_id, input.customer_id);
-      if (nativeContact) {
-        const customer = await stripe.customers.retrieve(input.customer_id);
-        if (customer.deleted || customer.livemode || customer.metadata.userId !== input.user_id)
-          throw new Error('Stripe customer does not belong to the authorized test buyer');
-      }
+      if (live && !nativeContact) throw new Error('Live checkout requires a native ERP customer');
+      if (nativeContact) await verifyCheckoutCustomer(stripe, input.customer_id, input.user_id, live);
     }
     const checkoutOptions = (step: string) => input.checkout_id
       ? {idempotencyKey: 'b2b:' + input.checkout_id + ':' + step}
@@ -237,6 +236,11 @@ export async function createInvoiceWithItems(
       },
     }, checkoutOptions('draft'));
 
+    if (input.checkout_id) {
+      const bound = checkoutInvoiceReference(env, invoice);
+      if (bound.checkout_id !== input.checkout_id || bound.customer !== input.customer_id)
+        throw new Error('Stripe draft does not match the authorized reservation');
+    }
     console.log(`✅ Created draft invoice ${invoice.id}`);
 
     // Step 2: Add product line items
@@ -373,7 +377,7 @@ function invoiceResponse(finalizedInvoice: Stripe.Invoice, invoiceLines: Stripe.
 }
 
 async function bindCheckoutInvoice(env: Env, stripe: Stripe, invoice: Stripe.Invoice) {
-  const reference = checkoutInvoiceReference(invoice);
+  const reference = checkoutInvoiceReference(env, invoice);
   const invoiceLines = await stripe.invoices.listLineItems(invoice.id, {
     limit: 100, expand: ['data.price.product'],
   }).autoPagingToArray({limit: 102});
@@ -407,7 +411,7 @@ async function bindCheckoutInvoice(env: Env, stripe: Stripe, invoice: Stripe.Inv
 export async function publishCheckoutInvoice(env: Env, invoiceId: string, checkoutId: string) {
   const stripe = await checkoutStripeClient(env);
   let invoice = await stripe.invoices.retrieve(invoiceId);
-  const reference = checkoutInvoiceReference(invoice);
+  const reference = checkoutInvoiceReference(env, invoice);
   if (reference.checkout_id !== checkoutId || invoice.currency !== 'eur')
     throw new Error('ERP checkout invoice does not match the saved order');
 

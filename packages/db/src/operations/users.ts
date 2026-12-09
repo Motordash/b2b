@@ -1,4 +1,4 @@
-import { eq, like, or, and, inArray, notInArray, sql, desc } from 'drizzle-orm';
+import { eq, like, or, and, notInArray, sql, desc } from 'drizzle-orm';
 import { users } from '../schema';
 import type { DbClient } from '../db';
 import type { NewUser, User, UserWithPassword } from '../types';
@@ -109,7 +109,7 @@ export interface GetUsersOptions {
   limit?: number;
   offset?: number;
   search?: string;
-  nativeSearch?: { accounts: string[]; matches: string[] };
+  nativeSearch?: { accounts: string[]; matches: string[]; allCustomers?: boolean };
 }
 
 export interface GetUsersResult {
@@ -137,9 +137,12 @@ export async function getUsers(
       like(users.last_name, searchPattern)
     );
     const native = options.nativeSearch;
-    const searchCondition = or(like(users.email, searchPattern),
-      native?.accounts.length ? and(notInArray(users.id, native.accounts), businessFields) : businessFields,
-      native?.matches.length ? inArray(users.id, native.matches) : undefined);
+    const localNames = native?.allCustomers ? and(sql`${users.role} <> 'customer'`, businessFields)
+      : native?.accounts.length ? and(notInArray(users.id, native.accounts), businessFields) : businessFields;
+    // A JSON parameter keeps broad business-name searches within D1's bound parameter limit.
+    const nativeNames = native?.matches.length
+      ? sql`${users.id} IN (SELECT value FROM json_each(${JSON.stringify(native.matches)}))` : undefined;
+    const searchCondition = or(like(users.email, searchPattern), localNames, nativeNames);
     query = query.where(searchCondition);
     countQuery = countQuery.where(searchCondition);
   }

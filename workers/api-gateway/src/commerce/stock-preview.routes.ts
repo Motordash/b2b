@@ -1,5 +1,14 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { channelModes, listChannelPolicies, saveChannelPolicy, InvalidChannelPolicy, requestErpCatalog, type ChannelMode } from '@b2b/types';
+import {
+  channelModes,
+  listChannelPolicies,
+  saveChannelPolicy,
+  InvalidChannelPolicy,
+  requestErpCatalog,
+  type ChannelMode,
+  erpFeatureEnabled,
+  erpCheckoutMode,
+} from '@b2b/types';
 import type { Env, ContextVariables } from '../types';
 import { adminMiddleware } from '../middleware/auth';
 import { previewErpNextStock } from './erpnext-stock';
@@ -56,7 +65,7 @@ function productBatch(body: unknown): string[] {
 }
 
 routes.post('/operator/erpnext-stock', adminMiddleware, async (c) => {
-  if (c.env.ERP_CHECKOUT_ENABLED === 'true' || c.env.ERPNEXT_STOCK_PREVIEW_ENABLED !== 'true')
+  if (erpFeatureEnabled(c.env, c.env.ERP_CHECKOUT_ENABLED) || c.env.ERPNEXT_STOCK_PREVIEW_ENABLED !== 'true')
     throw new PreviewError('ERPNEXT_STOCK_PREVIEW_DISABLED', 404);
   const key = `erpnext-stock:${c.get('user').userId}`;
   if (!(await c.env.COMMERCE_LIMITER?.limit({ key }))?.success)
@@ -67,7 +76,7 @@ routes.post('/operator/erpnext-stock', adminMiddleware, async (c) => {
 });
 
 const channelAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> = async (c, next) => {
-  if (c.env.ENVIRONMENT !== 'development' || !c.env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN)
+  if (!erpCheckoutMode(c.env) || !c.env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN)
     throw new PreviewError('CHANNEL_STOCK_DISABLED', 404);
   const key = `channel-stock:${c.get('user').userId}`;
   if (!(await c.env.COMMERCE_LIMITER?.limit({ key }))?.success)
@@ -107,7 +116,7 @@ routes.patch('/operator/channel-stock/:item', adminMiddleware, channelAdmin, asy
 });
 
 routes.get('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
-  if (c.env.ERP_CATALOG_ENABLED !== 'true') return c.json({error: 'CATALOG_DISABLED'}, 404);
+  if (!erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({error: 'CATALOG_DISABLED'}, 404);
   const filters = c.req.query();
   const result = await requestErpCatalog(c.env, 'catalog_admin_list', {
     q: filters.q ?? '', limit: 30, offset: Number(filters.offset ?? 0),
@@ -117,7 +126,7 @@ routes.get('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
 });
 
 routes.post('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
-  if (c.env.ERP_CATALOG_ENABLED !== 'true') return c.json({error: 'CATALOG_DISABLED'}, 404);
+  if (!erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({error: 'CATALOG_DISABLED'}, 404);
   const body: unknown = await bodyJSON(c.req.raw);
   if (!body || typeof body !== 'object' || Array.isArray(body))
     throw new PreviewError('INVALID_CATALOG_PRODUCT', 422);

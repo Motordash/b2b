@@ -7,7 +7,7 @@
 
 import { Hono } from 'hono';
 import type { Env } from '../../types';
-import { CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
+import { erpCheckoutMode, searchAdminCustomerAccounts, CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
 import { buildUserResponse, ensureErpCustomer, profileEmails, usesErpProfile } from '../../utils/erp-profile';
 import { adminMiddleware, type AuthenticatedUser } from '../../middleware/auth';
 import { createDb } from '@b2b/db';
@@ -39,7 +39,8 @@ admin.get('/users', async (c) => {
     const url = new URL(c.req.url);
     const page = parseInt(url.searchParams.get('page') || '1', 10);
     const limit = parseInt(url.searchParams.get('limit') || '50', 10);
-    const search = url.searchParams.get('search') || '';
+    const search = (url.searchParams.get('search') || '').trim();
+    if (search.length > 120) return c.json({code: 'admin/search-too-long'}, 422);
 
     console.log('🎯 [Admin] Fetching users list, page:', page, 'search:', search);
 
@@ -47,7 +48,8 @@ admin.get('/users', async (c) => {
     const offset = (page - 1) * limit;
 
     const native = new Map<string, User>();
-    if (search) {
+    const live = erpCheckoutMode(c.env) === 'live';
+    if (search && !live) {
       // Only the configured cohort needs native names for inclusion in the paginated search.
       await Promise.all(profileEmails(c.env).map(async email => {
         const account = await getUserByEmail(db, email);
@@ -59,11 +61,13 @@ admin.get('/users', async (c) => {
     const term = search.toLowerCase();
     const matches = [...native.values()].filter(account =>
       [account.company_name, account.first_name, account.last_name].some(value => value?.toLowerCase().includes(term)));
-    const result = await getUsers(db, {limit, offset, search,
-      nativeSearch: {accounts:[...native.keys()], matches:matches.map(account => account.id)}});
+    const nativeSearch = live && search
+      ? {allCustomers: true, accounts: [], matches: await searchAdminCustomerAccounts(c.env, search)}
+      : {accounts: [...native.keys()], matches: matches.map(account => account.id)};
+    const result = await getUsers(db, {limit, offset, search, nativeSearch});
     const usersResponse = await Promise.all(result.users.map(async user => {
       const current = native.get(user.id) || user;
-      if (!native.has(user.id) && usesErpProfile(c.env, user.email))
+      if (!native.has(user.id) && usesErpProfile(c.env, user.email, user.role))
         await ensureErpCustomer(c.env, current, {action:'admin-read'});
       return buildUserResponse(current);
     }));
@@ -115,7 +119,7 @@ admin.get('/users/:userId', async (c) => {
       );
     }
 
-    if (usesErpProfile(c.env, user.email)) await ensureErpCustomer(c.env, user, {action:'admin-read'});
+    if (usesErpProfile(c.env, user.email, user.role)) await ensureErpCustomer(c.env, user, {action:'admin-read'});
     const userResponse = buildUserResponse(user);
 
     console.log('✅ [Admin] User details fetched for:', user.email);
@@ -179,7 +183,7 @@ admin.put('/users/:userId', async (c) => {
     if (body.is_verified !== undefined) updateData.is_verified = body.is_verified;
 
     let updatedUser;
-    if (usesErpProfile(c.env, existingUser.email)) {
+    if (usesErpProfile(c.env, existingUser.email, existingUser.role)) {
       const accountKeys = ['is_active', 'is_verified', 'role'];
       const keys = Object.keys(updateData);
       const accountChange = keys.some(key => accountKeys.includes(key));
