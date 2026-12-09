@@ -514,6 +514,7 @@
     "unitPrice": "Unit Price",
     "invoice": "Invoice",
     "orderPlacedOn": "Order placed on",
+    "refundedAmount": "Amount refunded",
     "paidOn": "Paid",
     "dueOn": "Due on",
     "items": "Items",
@@ -537,6 +538,8 @@
       "draft": "Draft",
       "open": "Pending Payment",
       "paid": "Paid",
+      "refunded": "Refunded",
+      "partially_refunded": "Partially refunded",
       "sent": "Sent",
       "voided": "Voided",
       "uncollectible": "Uncollectible"

@@ -115,7 +115,10 @@
                     class="text-lg sm:text-2xl font-black bg-gradient-to-r from-primary-600 to-primary-700 bg-clip-text text-transparent">
                     €{{ formatPrice(order.total_amount) }}
                   </p>
-                  <p v-if="order.stripe_status === 'paid'" class="text-xs sm:text-sm text-success-700 font-bold">
+                  <p v-if="order.refunded_cents" class="text-xs sm:text-sm text-gray-700 font-medium">
+                    {{ $t('orders.refundedAmount') }} €{{ formatPrice(order.refunded_cents / 100) }}
+                  </p>
+                  <p v-else-if="order.stripe_status === 'paid'" class="text-xs sm:text-sm text-success-700 font-bold">
                     {{ $t('orders.paidOn') }} {{ formatDate(order.paid_at || order.updated_at) }}
                   </p>
                   <p v-else-if="order.due_date" class="text-xs sm:text-sm text-gray-700 font-medium">
@@ -359,7 +362,9 @@ const getStatusText = (status?: string) => {
     case 'open':
       return t('orders.status.open');
     case 'paid':
-      return t('orders.status.paid');
+    case 'refunded':
+    case 'partially_refunded':
+      return t('orders.status.' + normalized);
     case 'sent':
       return t('orders.status.sent');
     case 'voided':
@@ -376,6 +381,7 @@ const getStatusBadgeClass = (status?: string) => {
   switch (normalized) {
     case 'paid':
       return 'bg-gradient-to-r from-success-100 to-success-200 text-success-800 border-success-300';
+    case 'partially_refunded':
     case 'open':
     case 'sent':
       return 'bg-gradient-to-r from-warning-100 to-warning-200 text-warning-800 border-warning-300';

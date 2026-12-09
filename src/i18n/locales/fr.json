@@ -514,6 +514,7 @@
     "browseProducts": "Parcourir les produits",
     "invoice": "Facture",
     "orderPlacedOn": "Commande passée le",
+    "refundedAmount": "Montant remboursé",
     "paidOn": "Payé le",
     "dueOn": "Échéance",
     "items": "Articles",
@@ -537,6 +538,8 @@
       "draft": "Brouillon",
       "open": "En attente de paiement",
       "paid": "Payée",
+      "refunded": "Remboursée",
+      "partially_refunded": "Partiellement remboursée",
       "sent": "Envoyée",
       "voided": "Annulée",
       "uncollectible": "Irrécouvrable"

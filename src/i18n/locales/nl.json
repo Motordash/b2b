@@ -514,6 +514,7 @@
     "browseProducts": "Bekijk Producten",
     "invoice": "Factuur",
     "orderPlacedOn": "Bestelling geplaatst op",
+    "refundedAmount": "Terugbetaald bedrag",
     "paidOn": "Betaald op",
     "dueOn": "Vervaldatum",
     "items": "Artikelen",
@@ -537,6 +538,8 @@
       "draft": "Concept",
       "open": "In afwachting van betaling",
       "paid": "Betaald",
+      "refunded": "Volledig terugbetaald",
+      "partially_refunded": "Gedeeltelijk terugbetaald",
       "sent": "Verzonden",
       "voided": "Geannuleerd",
       "uncollectible": "Oninbaar"

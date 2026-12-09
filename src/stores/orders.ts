@@ -76,7 +76,8 @@ export const useOrderStore = defineStore('orders', () => {
           stripe_invoice_id: invoice.id,
           invoice_number: invoice.invoice_number,
           status: invoice.order_status,
-          stripe_status: invoice.status, // draft, open, paid, void
+          stripe_status: invoice.status,
+          refunded_cents: invoice.refunded_cents,
           total_amount: invoice.total_amount,
           subtotal: invoice.subtotal || subtotal,
           tax: invoice.tax || totalTax || 0,

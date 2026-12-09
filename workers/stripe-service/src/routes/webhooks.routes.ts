@@ -16,7 +16,8 @@
  * Implements idempotency to prevent duplicate event processing.
  */
 
-import { checkoutInvoiceReference, checkoutStripeClient, settleCheckoutInvoice, syncHistoricalInvoice } from '../services/checkout-settlement';
+import { checkoutInvoiceReference, checkoutStripeClient, refreshCheckoutRefund, settleCheckoutInvoice, syncHistoricalInvoice } from '../services/checkout-settlement';
+import { checkoutRefundEvents } from '../services/checkout-refunds';
 import { Hono } from 'hono';
 import { syncErpCustomerVat, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
 import Stripe from 'stripe';
@@ -74,6 +75,15 @@ webhooks.post('/', async (c) => {
     const live = mode === 'live';
     const account = live ? c.env.ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT : c.env.ERP_CHECKOUT_STRIPE_ACCOUNT;
     const matchesProfile = mode && event.livemode === live && (!event.account || event.account === account);
+    if (mode && checkoutRefundEvents.has(event.type)) {
+      if (!matchesProfile) return c.json({error: 'Unexpected Stripe refund profile'}, 400);
+      try {
+        await refreshCheckoutRefund(c.env, event);
+      } catch {
+        return c.json({error: 'Retry ERP checkout refund synchronization'}, 503);
+      }
+      return c.json({received: true});
+    }
     const invoice = event.data.object as Stripe.Invoice;
     const checkout = invoice.object === 'invoice' && invoice.metadata?.erp_checkout_id;
     if (checkout) {
@@ -84,7 +94,7 @@ webhooks.post('/', async (c) => {
           const reference = checkoutInvoiceReference(c.env, invoice);
           const stripe = await checkoutStripeClient(c.env);
           const verified = event.type === 'invoice.deleted' ? null : await stripe.invoices.retrieve(reference.invoice);
-          await settleCheckoutInvoice(c.env, reference, verified);
+          await settleCheckoutInvoice(c.env, reference, verified, stripe);
         } catch {
           return c.json({ error: 'Retry ERP checkout synchronization' }, 503);
         }

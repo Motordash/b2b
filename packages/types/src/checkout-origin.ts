@@ -206,6 +206,36 @@ export async function callCheckoutOrigin(
 }
 
 
+export interface CheckoutRefundInput {
+  checkout_id: string;
+  invoice: string;
+  customer: string;
+  charge: string;
+  currency: string;
+  paid_at: string;
+  amount_paid_cents: number;
+  amount_refunded_cents: number;
+  refunds: {id: string; amount_cents: number; created_at: string; balance_transaction?: string; booked_at?: string}[];
+  review_failed_refunds?: string[];
+}
+
+export async function syncCheckoutRefund(env: CheckoutOriginEnv, evidence: CheckoutRefundInput) {
+  const acknowledgement = await requestOrigin(env, 'paid?view=refund', {...evidence});
+  if (!acknowledgement || typeof acknowledgement.order !== 'string' || !acknowledgement.order ||
+      !['closed', 'unchanged'].includes(String(acknowledgement.stock)) ||
+      !['posted', 'review', 'unchanged'].includes(String(acknowledgement.finance))) {
+    throw new Error('ERP checkout refund acknowledgement missing');
+  }
+  const state = acknowledgement.state;
+  // A later bank failure can change the financial state while ERP keeps a previous shipping stop.
+  const partial = state === 'partially_refunded' && evidence.amount_refunded_cents < evidence.amount_paid_cents;
+  const unchanged = state === 'unchanged' && evidence.amount_refunded_cents === 0;
+  if (state !== 'refunded' && !partial && !unchanged) {
+    throw new Error('ERP checkout refund state differs from the verified Stripe refund');
+  }
+}
+
+
 export async function searchAdminCustomerAccounts(env: CheckoutOriginEnv, q: string): Promise<string[]> {
   const ids: string[] = [];
   let after = '';

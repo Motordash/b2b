@@ -263,6 +263,13 @@
                     <p class="text-xs text-gray-500">Paid At</p>
                     <p class="text-sm font-medium text-green-700">{{ formatDateShort(selectedInvoice.paid_at) }}</p>
                   </div>
+                  <div v-if="selectedInvoice.refunded_cents || selectedInvoice.refund_finance_review" class="bg-gray-50 rounded-lg p-3 col-span-2">
+                    <p class="text-xs text-gray-500">Refund</p>
+                    <p v-if="selectedInvoice.refunded_cents" class="text-sm font-medium text-gray-900">
+                      {{ getStatusLabel(selectedInvoice.stripe_status) }} · €{{ formatCurrency(selectedInvoice.refunded_cents / 100) }}
+                    </p>
+                    <p v-if="selectedInvoice.refund_finance_review" class="text-sm text-yellow-700">Financial review required in ERPNext</p>
+                  </div>
                   <div v-if="selectedInvoice.stripe_invoice_id" class="bg-gray-50 rounded-lg p-3 col-span-2">
                     <p class="text-xs text-gray-500">Stripe Invoice</p>
                     <p class="text-xs font-mono text-gray-700 truncate">{{ selectedInvoice.stripe_invoice_id }}</p>
@@ -367,6 +374,8 @@ interface Invoice {
   customer_last_name: string | null;
   status: string;
   stripe_status: string;
+  refunded_cents?: number;
+  refund_finance_review?: boolean;
   subtotal: number;
   tax: number;
   shipping: number;
@@ -607,6 +616,8 @@ const getStatusColor = (status: string): string => {
 const getStatusLabel = (status: string): string => {
   const labels: Record<string, string> = {
     paid: 'Paid',
+    refunded: 'Refunded',
+    partially_refunded: 'Partially refunded',
     pending: 'Pending',
     open: 'Open',
     draft: 'Draft',

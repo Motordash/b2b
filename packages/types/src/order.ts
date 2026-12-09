@@ -119,6 +119,7 @@ export interface Order {
  */
 export interface OrderWithItems extends Order {
   items: OrderItem[];
+  refunded_cents?: number;
 }
 
 /**

@@ -4,6 +4,7 @@ import { getOrderByStripeInvoiceId, updateOrder } from '@b2b/db/operations';
 import { callCheckoutOrigin, erpCheckoutMode, updatePortalArchive } from '@b2b/types';
 import type { Env } from '../types';
 import { getStripeClient } from '../utils/stripe.utils';
+import { paidCheckoutTime, refundEventSource, syncInvoiceRefunds } from './checkout-refunds';
 
 export interface CheckoutInvoiceRef {
   checkout_id: string;
@@ -44,10 +45,24 @@ export function checkoutInvoiceReference(env: Env, invoice: Stripe.Invoice): Che
     ...(invoice.metadata?.erp_portal_order === '1' ? {portal: true} : {})};
 }
 
+export async function refreshCheckoutRefund(env: Env, event: Stripe.Event) {
+  const stripe = await checkoutStripeClient(env);
+  const source = await refundEventSource(stripe, event);
+  if (!source.invoice) return; // A standalone charge has no checkout invoice.
+  const invoice = await stripe.invoices.retrieve(source.invoice);
+  if (invoice.id !== source.invoice || invoice.livemode !== event.livemode)
+    throw new Error('Stripe refund invoice mismatch');
+  if (!invoice.metadata?.erp_checkout_id) return;
+  const reference = checkoutInvoiceReference(env, invoice);
+  if (invoice.status !== 'paid' && !source.charge) return; // A credit note can also reduce an unpaid invoice.
+  await syncInvoiceRefunds(env, stripe, invoice, reference, source);
+}
+
 export async function settleCheckoutInvoice(
   env: Env,
   reference: CheckoutInvoiceRef,
   invoice: Stripe.Invoice | null,
+  client?: Stripe,
 ) {
   if (erpCheckoutMode(env) === 'live' && !reference.portal)
     throw new Error('Live ERP settlement requires a native portal order');
@@ -58,9 +73,11 @@ export async function settleCheckoutInvoice(
         actual.customer !== reference.customer || invoice.currency !== 'eur') {
       throw new Error('Stripe invoice identity mismatch');
     }
-    if (invoice.status === 'paid' && invoice.paid_out_of_band === false &&
-        invoice.amount_paid > 0 && invoice.amount_remaining === 0 && invoice.status_transitions?.paid_at) {
-      paidAt = new Date(invoice.status_transitions.paid_at * 1000).toISOString();
+    if (invoice.status === 'paid') {
+      paidAt = paidCheckoutTime(invoice);
+      // A late invoice.paid reaches the same ERP transition as a refund that arrived first.
+      if ((invoice.charge || invoice.payment_intent) &&
+          await syncInvoiceRefunds(env, client ?? await checkoutStripeClient(env), invoice, reference)) return;
     } else if (invoice.status !== 'void') {
       throw new Error('Stripe invoice has no supported terminal outcome');
     }

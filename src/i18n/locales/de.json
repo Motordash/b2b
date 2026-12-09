@@ -514,6 +514,7 @@
     "unitPrice": "Stückpreis",
     "invoice": "Rechnung",
     "orderPlacedOn": "Bestellt am",
+    "refundedAmount": "Erstatteter Betrag",
     "paidOn": "Bezahlt am",
     "dueOn": "Fällig am",
     "items": "Artikel",
@@ -537,6 +538,8 @@
       "draft": "Entwurf",
       "open": "Ausstehende Zahlung",
       "paid": "Bezahlt",
+      "refunded": "Erstattet",
+      "partially_refunded": "Teilweise erstattet",
       "sent": "Gesendet",
       "voided": "Storniert",
       "uncollectible": "Uneinbringlich"
