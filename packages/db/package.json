@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@b2b/types": "workspace:*",
-    "drizzle-orm": "^0.44.3"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241127.0",

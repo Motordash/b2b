@@ -17,7 +17,7 @@
     "@b2b/db": "workspace:*",
     "@b2b/types": "workspace:*",
     "bcryptjs": "^2.4.3",
-    "hono": "^4.11.4",
+    "hono": "^4.13.24",
     "hono-rate-limiter": "^0.4.2",
     "jose": "^5.9.6"
   },

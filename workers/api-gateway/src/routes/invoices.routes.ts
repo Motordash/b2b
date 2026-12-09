@@ -612,6 +612,7 @@ invoices.get('/:id', requireStripeCustomerMiddleware, async (c) => {
     const user = c.get('user');
     const db = createDb(c.env.DB);
     const orderId = c.req.param('id');
+    if (!orderId) return c.json({code: 'orders/not-found'}, 404);
 
     if (erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) {
       const result = await portalOrders(c.env, {buyer: user.userId, id: orderId});
@@ -688,8 +689,9 @@ invoices.get('/:id', requireStripeCustomerMiddleware, async (c) => {
 });
 
 invoices.get('/:id/pdf', requireStripeCustomerMiddleware, async (c) => {
-  if (!erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) return c.notFound();
-  return portalInvoicePdf(c.env, {id: c.req.param('id'), buyer: c.get('user').userId});
+  const orderId = c.req.param('id');
+  if (!orderId || !erpFeatureEnabled(c.env, c.env.ERP_PORTAL_ORDERS_ENABLED)) return c.notFound();
+  return portalInvoicePdf(c.env, {id: orderId, buyer: c.get('user').userId});
 });
 
 export default invoices;

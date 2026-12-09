@@ -23,8 +23,8 @@
   "license": "ISC",
   "dependencies": {
     "@b2b/db": "workspace:*",
-    "drizzle-orm": "^0.38.3",
-    "hono": "^4.11.4",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.24",
     "stripe": "^17.5.0"
   },
   "devDependencies": {
