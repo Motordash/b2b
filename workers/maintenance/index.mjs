@@ -123,7 +123,7 @@ export default {
       const api=new URL('https://gateway.internal');
       api.pathname=url.pathname.slice('/_portal'.length);
       api.search=url.search;
-      const upstream=await env.GATEWAY.fetch(new Request(api.href,{method:req.method,headers,body:req.body,redirect:'manual'}));
+      const upstream=await env.GATEWAY.fetch(new Request(api.href,{method:req.method,headers,body:req.body,duplex:'half',redirect:'manual'}));
       const res=new Response(upstream.body,upstream);
       for(const [name,value] of Object.entries(secure)) res.headers.set(name,value);
       res.headers.delete('Set-Cookie');

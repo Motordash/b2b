@@ -391,47 +391,34 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
-  /**
-   * Logout user and clear all auth data
-   */
+  // The maintenance preview and normal logout must close the same B2B session.
+  const endSession = async () => {
+    const token = refreshToken.value || localStorage.getItem(REFRESH_TOKEN_KEY);
+    clearAuthData();
+    localStorage.removeItem('b2b_cart_items');
+    if (token) {
+      await fetch(`${VITE_API_GATEWAY_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: token }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {
+        // The browser is already logged out if the server is unavailable.
+      });
+    }
+  };
+
   const logout = async () => {
     loading.value = true;
-
     try {
-      // Call logout endpoint to invalidate session on server
-      if (refreshToken.value) {
-        await fetch(`${VITE_API_GATEWAY_URL}/auth/logout`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ refreshToken: refreshToken.value }),
-        }).catch(() => {
-          // Continue with local logout even if API call fails
-        });
-      }
-
-      // Clear local auth data
-      clearAuthData();
-
-      // Clear cart on logout
-      localStorage.removeItem('b2b_cart_items');
-
-      // Show notification
+      await endSession();
       await notificationStore.info(
         t('auth.loggedOut'),
         t('auth.loggedOutMessage', 'You have been logged out successfully.')
       );
-
-      // Redirect to login
-      router.push('/auth');
-    } catch {
-      // Still clear local data even on error
-      clearAuthData();
-      localStorage.removeItem('b2b_cart_items');
-      router.push('/auth');
     } finally {
       loading.value = false;
+      router.push('/auth');
     }
   };
 
@@ -861,6 +848,7 @@ export const useAuthStore = defineStore('auth', () => {
     initAuth,
     login,
     register,
+    endSession,
     logout,
     requestPasswordReset,
     confirmPasswordReset,

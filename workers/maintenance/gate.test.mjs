@@ -52,6 +52,10 @@ test('valid code opens normal login. Expired and tampered sessions fail closed',
   assert.equal(answer.status,200);assert.equal(api.url,'https://gateway.internal/api/products?limit=2');
   assert.equal(api.headers.get('X-Portal-Proxy'),'private');assert.equal(api.headers.get('Cookie'),null);
   assert.equal(api.headers.get('Authorization'),'Bearer fixture');
+  const loginBody=JSON.stringify({email:'fixture@example.invalid',password:'test fixture'});
+  const post=await send('/_portal/auth/login',{method:'POST',body:loginBody,headers:{cookie,origin,'Content-Type':'application/json'}});
+  assert.equal(post.status,200);assert.equal(api.method,'POST');assert.equal(await api.text(),loginBody);
+  assert.equal(api.headers.get('Cookie'),null);
   const close=await send('/_exit',{method:'POST',headers:{cookie,origin}});
   assert.match(close.headers.get('Set-Cookie'),/Max-Age=0/);
 });
