@@ -32,4 +32,5 @@ shutil.copyfile(src/"index.mjs",edge/"index.mjs")
 for role in ("stripe-service","api-gateway"):
     shutil.copyfile(root/"workers"/role/"production.mjs",build/role/"production.mjs")
     (build/role/"package.json").write_text('{"type":"module"}')
+shutil.copyfile(root/"workers/stripe-service/setup-events.mjs",build/"stripe-service/setup-events.mjs")
 print(len(assets), "protected files")

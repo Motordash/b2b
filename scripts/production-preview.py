@@ -52,7 +52,7 @@ def preview_credentials(private):
     return json.loads(path.read_text())
 
 
-def stage(role,expected,build,git):
+def stage(role,expected,build,git,setup=False):
     if active(role)!=expected: raise SystemExit("Production changed, check the baseline")
     resources=api(f"scripts/b2b-{role}/versions/{expected}")["resources"]
     old={b["name"]:b for b in resources["bindings"]}
@@ -84,6 +84,13 @@ def stage(role,expected,build,git):
                 account=(build/"stripe-account").read_text().strip()
                 assert re.fullmatch("acct_[0-9A-Za-z]+",account)
                 env["ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT"]={"type":"plain_text","text":account}
+    if setup:
+        if role != "stripe-service" or "ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT" not in env or not (build/"stripe-account").exists():
+            raise SystemExit("Pinned Stripe account required")
+        if api("scripts/b2b-stripe-service/schedules")["schedules"]:
+            raise SystemExit("Existing schedule; do not override")
+        files.insert(0, "setup-events.mjs")
+        env["WEBHOOK_SETUP_UNTIL"]={"type":"plain_text","text":str(int(time.time()+1140)*1000)}
     scripts=[{"name":f,"content_type":"application/javascript+module",
         "content_base64":base64.b64encode((build/role/f).read_bytes()).decode()} for f in files]
     runtime=resources["script_runtime"]
@@ -119,12 +126,13 @@ def main():
     parser.add_argument("role",choices=IDS)
     parser.add_argument("expected")
     parser.add_argument("--build",type=Path,required=True)
+    parser.add_argument("--setup-events",action="store_true",help="Temporary Stripe-only entry point, expires automatically")
     opt=parser.parse_args()
     role=opt.role
     git=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     if opt.action=="stage":
         subprocess.run(["git","diff","--quiet","HEAD","--","workers","src","packages","scripts","index.html"],cwd=ROOT,check=True)
-        return stage(role,opt.expected,opt.build,git)
+        return stage(role,opt.expected,opt.build,git,opt.setup_events)
     record=json.loads((opt.build/(role+"-candidate.json")).read_text())
     old,new=record["previous"],record["version"]
     if opt.action=="rollback": old,new=new,old
