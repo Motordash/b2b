@@ -271,11 +271,11 @@
                     <p v-if="selectedInvoice.refund_finance_review" class="text-sm text-yellow-700">Financial review required in ERPNext</p>
                   </div>
                   <div v-if="selectedInvoice.sendcloud" class="bg-gray-50 rounded-lg p-3 col-span-2">
-                    <p class="text-xs text-gray-500">Sendcloud · {{ selectedInvoice.sendcloud.option }}</p>
+                    <p class="text-xs text-gray-500">Sendcloud<span v-if="selectedInvoice.sendcloud.option"> · {{ selectedInvoice.sendcloud.option }}</span></p>
                     <p class="text-sm font-medium" :class="selectedInvoice.sendcloud.review ? 'text-red-700' : 'text-gray-900'">
                       {{ selectedInvoice.sendcloud.status }}
                     </p>
-                    <p class="text-xs text-gray-600">Pakketgewicht volgens offerte ·
+                    <p class="text-xs text-gray-600">Berekend gewicht per pakket ·
                       {{ selectedInvoice.sendcloud.parcels_g.map(g => (g / 1000).toLocaleString('nl-BE') + ' kg').join(' + ') }}
                     </p>
                   </div>
@@ -392,7 +392,7 @@ interface Invoice {
   stripe_status: string;
   refunded_cents?: number;
   refund_finance_review?: boolean;
-  sendcloud?: { status: string; review: boolean; option: string; parcels_g: number[] } | null;
+  sendcloud?: { status: string; review: boolean; option: string | null; parcels_g: number[] } | null;
   subtotal: number;
   tax: number;
   shipping: number;

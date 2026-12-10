@@ -51,7 +51,7 @@ const [quote] = await Promise.all([
 assert.equal(quote.subtotal_cents, 999);
 assert.equal(quote.shipping_grams, 1000);
 assert.equal(quote.parcel_count, 1);
-assert.ok(Number.isSafeInteger(quote.shipping_cents) && quote.shipping_cents > 0);
+assert.equal(quote.shipping_cents, 750);
 assert.equal(quote.tax_cents, Math.round((999 + quote.shipping_cents) * 21 / 100));
 assert.equal(quote.total_cents, 999 + quote.shipping_cents + quote.tax_cents);
 console.log('Belgian test quote (cents)', quote.shipping_cents, quote.tax_cents, quote.total_cents);

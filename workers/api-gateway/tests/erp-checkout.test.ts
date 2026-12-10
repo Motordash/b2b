@@ -185,21 +185,21 @@ it.runIf(Boolean(nativeRunner && nativeCwd)).each([
   }
 }, 30_000);
 
-it('uses only the ERP quote to create and resume a portal invoice', async () => {
+it.each([750, 1500, 2250])('passes ERP postage of %i cents to Stripe once on invoice retry', async (postage) => {
   const quote = {product: 'product', price: 'erp_native', cents: 165, quantity: 2, name:'ERP artikel'};
   const portal = {...env, ERP_PORTAL_ORDERS_ENABLED: 'true', ERP_CHECKOUT_PILOT_EMAIL: 'buyer@example.invalid'};
   const api = vi.fn()
-    .mockResolvedValueOnce(Response.json({checkout_id:key, quote:[quote], shipping_cents:700}))
+    .mockResolvedValueOnce(Response.json({checkout_id:key, quote:[quote], shipping_cents:postage}))
     .mockResolvedValueOnce(Response.json({checkout_id:key, invoice:'in_saved'}));
   vi.stubGlobal('fetch', api);
   stubs.invoice.mockResolvedValue({invoice_id:'in_saved'});
   stubs.publish.mockResolvedValue({invoice_id:'in_saved', hosted_invoice_url:'https://invoice.stripe.com/test'});
-  const request = () => checkout.request('/', {method:'POST', body:JSON.stringify(cart)}, portal);
+  const request = () => checkout.request('/', {method:'POST', body:JSON.stringify({...cart, shipping_cost:postage})}, portal);
   expect((await request()).status).toBe(200);
   expect((await request()).status).toBe(200);
   expect(stubs.invoice).toHaveBeenCalledTimes(1);
   expect(stubs.invoice.mock.calls[0][1]).toMatchObject({
-    portal_order:true, shipping_cost_cents:700,
+    portal_order:true, shipping_cost_cents:postage,
     items:[{stripe_price_id:'erp_native',unit_cents:165,quantity:2,metadata:{product_name:'ERP artikel'}}],
   });
   expect(stubs.order).not.toHaveBeenCalled();
@@ -220,8 +220,19 @@ it.each([['invoice.paid','paid'],['invoice.voided','void'],['invoice.deleted','d
     expect(stubs.update).not.toHaveBeenCalled();
   });
 
+it('does not create an invoice when ERP rejects an outdated delivery charge', async () => {
+  const api = vi.fn().mockResolvedValue(new Response(null, {status:409}));
+  vi.stubGlobal('fetch', api);
+  const portal = {...env, ERP_PORTAL_ORDERS_ENABLED:'true', ERP_CHECKOUT_PILOT_EMAIL:'buyer@example.invalid'};
+  const response = await checkout.request('/', {method:'POST', body:JSON.stringify({...cart, shipping_cost:713})}, portal);
+  expect(response.status).toBe(409);
+  expect(JSON.parse(api.mock.calls[0]![1].body).portal.expected_shipping_cents).toBe(713);
+  expect(stubs.invoice).not.toHaveBeenCalled();
+  expect(stubs.publish).not.toHaveBeenCalled();
+});
+
 it('quotes the Belgian postcode without forwarding an address or a browser shipping price', async () => {
-  const sums = {subtotal_cents:999, shipping_cents:713, tax_cents:360, total_cents:2072, shipping_grams:1000, parcel_count:1};
+  const sums = {subtotal_cents:999, shipping_cents:750, tax_cents:367, total_cents:2116, shipping_grams:1000, parcel_count:1};
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({...sums, private_cost:648}))
     .mockResolvedValueOnce(Response.json({shipping:'manual'}, {status:409}));
   vi.stubGlobal('fetch', fetch);

@@ -374,15 +374,16 @@
                 }}</span>
                 <span class="text-gray-900 font-semibold">€{{ formatPrice(subtotal) }}</span>
               </div>
-              <div class="flex justify-between text-base">
-                <span class="text-gray-700 font-medium">{{
-                  $t('checkout.summary.shipping', {
+              <div class="flex justify-between gap-3 text-base">
+                <div class="text-gray-700">
+                  <span class="font-medium">{{ $t('checkout.summary.shipping', {
                     weight: nativeCheckout && quote ? (quote.shipping_grams / 1000).toFixed(3) : cartStore.total_weight.toFixed(2),
-                  })
-                }}</span>
-                <span v-if="nativeCheckout && quote && quote.parcel_count > 1" class="text-sm">
-                  {{ $t('checkout.quote.parcels', { count: quote.parcel_count }) }}
-                </span>
+                  }) }}</span>
+                  <p v-if="nativeCheckout && quote && quote.parcel_count > 1" class="text-sm">
+                    {{ $t('checkout.quote.parcels', { count: quote.parcel_count }) }}
+                    × €{{ formatPrice(shipping / quote.parcel_count) }}
+                  </p>
+                </div>
                 <span class="text-gray-900 font-semibold">€{{ formatPrice(shipping) }}</span>
               </div>
               <div v-if="nativeCheckout ? tax > 0 : cartStore.should_show_vat" class="flex justify-between text-base">
