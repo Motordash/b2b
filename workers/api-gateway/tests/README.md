@@ -1,3 +1,16 @@
+## ERP checkout
+
+Run `node scripts/check-erp-sandbox.mjs` from the repository root after deploying the two test
+Workers. Supply the existing fixture and operator logins via `TEST_CUSTOMER_EMAIL`,
+`TEST_CUSTOMER_PASSWORD`, `TEST_ADMIN_EMAIL` and `TEST_ADMIN_PASSWORD` in the process environment.
+The script opens test sessions and checks both ERP roles, Stripe account identity, customer access
+restrictions, invoice history and the Belgian test quote. It never places an order.
+
+For the current gateway regression suite run `vitest run --exclude tests/e2e-flow.test.ts` in
+`workers/api-gateway`. Set `B2B_ERPNEXT_PROOF_PYTHON`, `B2B_ERPNEXT_PROOF_SITES` and `PYTHONPATH`
+for the isolated native payment tests. The historical D1 suite below creates accounts, products
+and a Stripe invoice with a fixed Shopify item and requires the previous stock backend.
+
 # API Gateway Tests
 
 This directory contains comprehensive integration tests for the B2B API Gateway.  

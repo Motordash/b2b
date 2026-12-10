@@ -171,3 +171,87 @@ it('checks existing customer ownership through the signed internal Stripe bindin
   expect(api.mock.calls[0][0]).toBe(origin+'/checkout/customer');
   expect(account.profile_source).toBe('erpnext');
 });
+
+const connectionsPath = '/checkout/connections';
+const adminHeaders = {headers: {'X-Fixture-Role': 'admin'}};
+
+function connectionsFixture(options: Partial<StripeEnv> = {}) {
+  const env = {...live, ERP_CHECKOUT_LIVE_ENABLED: 'false', SERVICE_SECRET: 'fixture-internal'};
+  const stripe = {...env, ERPNEXT_ACCESS_CLIENT_ID: 'fixture-stripe', ...options};
+  const binding = vi.fn((request: Request) => stripeWorker.fetch(request, stripe));
+  const gateway = {...env, STRIPE_SERVICE: {fetch: binding}} as unknown as GatewayEnv;
+  const api = vi.fn(async (url: string, init: RequestInit) => {
+    const role = url.endsWith('/reserve?view=readiness') ? 'gateway' : 'stripe';
+    const headers = new Headers(init.headers);
+    const valid = headers.get('CF-Access-Client-Id') === 'fixture-' + role &&
+      headers.get('X-Checkout-Channel-Key') === (role === 'gateway' ? 'fixture-admin' : null);
+    return valid ? Response.json({mode: 'production', role}) : new Response(null, {status: 403});
+  });
+  vi.stubGlobal('fetch', api);
+  mocks.account.mockResolvedValue({id: 'acct_LiveFixture'});
+  return {gateway, api, binding};
+}
+
+it('checks both authenticated ERP legs and the Stripe account with sales still disabled', async () => {
+  const {gateway, api, binding} = connectionsFixture();
+  expect((await admin.request(connectionsPath, {}, gateway)).status).toBe(403);
+  expect(binding).not.toHaveBeenCalled();
+  expect(api).not.toHaveBeenCalled();
+  const result = await admin.request(connectionsPath, adminHeaders, gateway);
+  expect(result.status).toBe(200);
+  expect(result.headers.get('Cache-Control')).toBe('no-store');
+  expect(await result.json()).toEqual({environment: 'production', liveEnabled: false, checks: {
+    gatewayErp: true, stripeErp: true, stripeAccount: true, signingSecretConfigured: true, switchesMatch: true,
+  }});
+  expect(api.mock.calls.map(([url]) => url).sort()).toEqual([
+    origin + '/checkout/bind?view=readiness', origin + '/checkout/reserve?view=readiness',
+  ]);
+  for (const [, init] of api.mock.calls) {
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+    expect(init.redirect).toBe('manual');
+  }
+  expect(mocks.account).toHaveBeenCalledOnce();
+  expect(mocks.draft).not.toHaveBeenCalled();
+  expect(mocks.write).not.toHaveBeenCalled();
+  await expect(checkoutAvailability(gateway)).rejects.toThrow();
+});
+
+it.each([dev, live])('rejects direct unauthenticated Stripe connection checks', async env => {
+  const response = await stripeWorker.fetch(new Request('https://internal' + connectionsPath), env);
+  expect(response.status).toBe(403);
+  expect(mocks.account).not.toHaveBeenCalled();
+});
+
+it.each([
+  [{ERP_CHECKOUT_LIVE_ENABLED: 'true'}, 'switchesMatch'],
+  [{ERP_CHECKOUT_ORIGIN: devOrigin}, 'stripeErp'],
+  [{ERPNEXT_ACCESS_CLIENT_ID: 'fixture-gateway'}, 'stripeErp'],
+  [{STRIPE_SECRET_KEY: 'sk_test_fixture'}, 'stripeAccount'],
+  [{ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT: 'acct_Other'}, 'stripeAccount'],
+  [{STRIPE_WEBHOOK_SECRET: ''}, 'signingSecretConfigured'],
+  [{SERVICE_SECRET: 'different'}, 'switchesMatch'],
+  [{ENVIRONMENT: 'development'}, 'switchesMatch'],
+] as const)('reports a bad %s connection without leaking credentials', async (options, field) => {
+  const {gateway} = connectionsFixture(options);
+  const result = await admin.request(connectionsPath, adminHeaders, gateway);
+  expect(result.status).toBe(503);
+  const data = await result.json() as {checks: Record<string, boolean>};
+  expect(data.checks[field]).toBe(false);
+  expect(JSON.stringify(data)).not.toMatch(/fixture|acct_|whsec_|rk_live/i);
+});
+
+it('rejects a redirect, a reversed ERP role, an incorrect site and an unavailable binding', async () => {
+  const {gateway, api, binding} = connectionsFixture();
+  for (const invalid of [Response.redirect(devOrigin), Response.json({mode: 'production', role: 'stripe'}),
+    Response.json({mode: 'test', role: 'gateway'}), new Response('Access login')]) {
+    api.mockResolvedValueOnce(invalid);
+    const result = await admin.request(connectionsPath, adminHeaders, gateway);
+    expect(result.status).toBe(503);
+    expect(await result.json()).toMatchObject({checks: {gatewayErp: false, stripeErp: true}});
+  }
+  binding.mockRejectedValueOnce(new Error('private token'));
+  const result = await admin.request(connectionsPath, adminHeaders, gateway);
+  expect(result.status).toBe(503);
+  expect(await result.text()).not.toContain('private token');
+});

@@ -50,13 +50,8 @@ export interface ChannelPolicyPage {
 }
 
 
-async function requestOrigin(
-  env: CheckoutOriginEnv,
-  action: string,
-  payload: Record<string, unknown>,
-) {
+function originConnection(env: CheckoutOriginEnv, mode: 'live' | 'test' | undefined, channelAdmin: boolean) {
   const origin = env.ERP_CHECKOUT_ORIGIN;
-  const mode = erpCheckoutMode(env);
   if (!mode || !origin) throw new Error('ERP checkout is unavailable');
   const url = new URL(origin);
   const local = mode === 'test' && url.protocol === 'http:' && url.hostname === '127.0.0.1';
@@ -72,11 +67,39 @@ async function requestOrigin(
     headers['CF-Access-Client-Id'] = env.ERPNEXT_ACCESS_CLIENT_ID;
     headers['CF-Access-Client-Secret'] = env.ERPNEXT_ACCESS_CLIENT_SECRET;
   }
-  const channelAdmin = action === 'admin-profile' || action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
   if (channelAdmin) {
     if (!env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN) throw new Error('ERP checkout channel access missing');
     headers['X-Checkout-Channel-Key'] = env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN;
   }
+  return {url, headers};
+}
+
+// Works before the sales switch. No caller-controlled paths, request bodies or write methods.
+export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway' | 'stripe'): Promise<boolean> {
+  try {
+    const production = env.ENVIRONMENT === 'production';
+    if (!production && env.ENVIRONMENT !== 'development') return false;
+    const {url, headers} = originConnection(env, production ? 'live' : 'test', role === 'gateway');
+    const path = role === 'gateway' ? 'reserve' : 'bind';
+    const response = await fetch(url.origin + '/checkout/' + path + '?view=readiness', {
+      method: 'GET', headers: {...headers, 'Cache-Control': 'no-store'},
+      redirect: 'manual', signal: AbortSignal.timeout(10000),
+    });
+    if (response.status !== 200 || !response.headers.get('content-type')?.includes('application/json')) return false;
+    const result = await response.json() as {role?: string; mode?: string};
+    return result.role === role && result.mode === (production ? 'production' : 'test');
+  } catch {
+    return false;
+  }
+}
+
+async function requestOrigin(
+  env: CheckoutOriginEnv,
+  action: string,
+  payload: Record<string, unknown>,
+) {
+  const channelAdmin = action === 'admin-profile' || action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
+  const {url, headers} = originConnection(env, erpCheckoutMode(env), channelAdmin);
   const path = channelAdmin || action === 'order-quote' || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
   const route = action === 'archive-update' || action === 'customer-tax' || action === 'authorize-draft' ? 'bind?view=' + action : path;
   const response = await fetch(url.origin + '/checkout/' + route, {

@@ -9,7 +9,7 @@
     "type-check": "tsc --noEmit",
     "deploy": "wrangler deploy --config wrangler.toml",
     "deploy:dev": "wrangler deploy --config wrangler.toml --env dev",
-    "deploy:prod": "wrangler deploy --env prod",
+    "deploy:prod": "wrangler deploy --env=\"\"",
     "cf-typegen": "wrangler types",
     "test": "vitest"
   },

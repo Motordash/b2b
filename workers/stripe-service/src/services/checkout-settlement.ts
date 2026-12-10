@@ -14,7 +14,21 @@ export interface CheckoutInvoiceRef {
 }
 
 export async function checkoutStripeClient(env: Env) {
-  const mode = erpCheckoutMode(env);
+  return accountClient(env, erpCheckoutMode(env));
+}
+
+// Only report identity. A caller cannot obtain a client for a disabled checkout.
+export async function checkStripeAccount(env: Env) {
+  if (env.ENVIRONMENT !== 'production' && env.ENVIRONMENT !== 'development') return false;
+  try {
+    await accountClient(env, env.ENVIRONMENT === 'production' ? 'live' : 'test');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function accountClient(env: Env, mode: 'live' | 'test' | undefined) {
   const expected = mode === 'live' ? env.ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT : env.ERP_CHECKOUT_STRIPE_ACCOUNT;
   const keyMode = /^(?:rk|sk)_(test|live)_.+/.exec(env.STRIPE_SECRET_KEY || '')?.[1];
   if (!mode || keyMode !== mode || !expected || (mode === 'live' && !/^acct_[a-zA-Z0-9]+$/.test(expected))) {

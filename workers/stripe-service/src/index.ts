@@ -13,12 +13,12 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { expireCheckoutInvoices } from './services/checkout-expiry';
-import { createServiceAuthMiddleware, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
+import { checkErpConnection, createServiceAuthMiddleware, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
 import type { Env, StripeServiceResponse } from './types';
 import { StripeServiceError } from './types';
 
 // Import services
-import { checkoutStripeClient, verifyCheckoutCustomer } from './services/checkout-settlement';
+import { checkStripeAccount, checkoutStripeClient, verifyCheckoutCustomer } from './services/checkout-settlement';
 import * as CustomerService from './services/customer.service';
 import * as ProductService from './services/product.service';
 import * as InvoiceService from './services/invoice.service';
@@ -61,6 +61,16 @@ app.get('/health', (c) => {
 // ============================================================================
 // CUSTOMER ROUTES
 // ============================================================================
+
+app.get('/checkout/connections', createServiceAuthMiddleware({enforceInEnv: 'all'}), async c => {
+  const [erp, account] = await Promise.all([checkErpConnection(c.env, 'stripe'), checkStripeAccount(c.env)]);
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    environment: c.env.ENVIRONMENT, erp, account,
+    signingSecretConfigured: /^whsec_.+/.test(c.env.STRIPE_WEBHOOK_SECRET || ''),
+    liveEnabled: erpCheckoutMode(c.env) === 'live',
+  });
+});
 
 // Read-only ownership check for an existing D1 identity before its first native ERP registration.
 app.post('/customers/verify-erp-account', async c => {

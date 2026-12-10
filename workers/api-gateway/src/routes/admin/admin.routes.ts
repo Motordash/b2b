@@ -7,7 +7,8 @@
 
 import { Hono } from 'hono';
 import type { Env } from '../../types';
-import { erpCheckoutMode, searchAdminCustomerAccounts, CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
+import { callService } from '../../utils/service-calls';
+import { checkErpConnection, erpCheckoutMode, searchAdminCustomerAccounts, CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
 import { buildUserResponse, ensureErpCustomer, profileEmails, usesErpProfile } from '../../utils/erp-profile';
 import { adminMiddleware, type AuthenticatedUser } from '../../middleware/auth';
 import { createDb } from '@b2b/db';
@@ -29,6 +30,35 @@ const admin = new Hono<{ Bindings: Env; Variables: { user: AuthenticatedUser } }
 
 // Apply admin middleware to all routes
 admin.use('*', adminMiddleware);
+
+interface StripeConnections {
+  environment: string;
+  erp: boolean;
+  account: boolean;
+  signingSecretConfigured: boolean;
+  liveEnabled: boolean;
+}
+
+admin.get('/checkout/connections', async c => {
+  const env = c.env;
+  const [gatewayErp, response] = await Promise.all([
+    checkErpConnection(env, 'gateway'),
+    callService<never, StripeConnections>(env.STRIPE_SERVICE, env.SERVICE_SECRET, {
+      path: '/checkout/connections', method: 'GET',
+    }).catch(() => null),
+  ]);
+  const stripe = response?.ok && response.data?.environment === env.ENVIRONMENT ? response.data : null;
+  const liveEnabled = erpCheckoutMode(env) === 'live';
+  const checks = {
+    gatewayErp,
+    stripeErp: stripe?.erp === true,
+    stripeAccount: stripe?.account === true,
+    signingSecretConfigured: stripe?.signingSecretConfigured === true,
+    switchesMatch: stripe?.liveEnabled === liveEnabled,
+  };
+  c.header('Cache-Control', 'no-store');
+  return c.json({environment: env.ENVIRONMENT, liveEnabled, checks}, Object.values(checks).every(Boolean) ? 200 : 503);
+});
 
 // ============================================================================
 // LIST USERS

@@ -475,4 +475,11 @@ Use `https://b2b-erp.motordash.be` as `ERP_CHECKOUT_ORIGIN` on both production w
 
 On the Stripe worker set `ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT` to the account ID confirmed in the live Stripe Dashboard. Configure that account's server-side live key and endpoint signing secret using the `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` secret bindings. Subscribe the live endpoint to invoice paid, voided and deleted events and customer tax ID created, updated and deleted events. The worker verifies its account with Stripe, checks the invoice and event mode and reads the current invoice before confirming payment. The hourly trigger reconciles outstanding reservations once the live profile is enabled. Refunds use the same Stripe-role Access service token on `POST /checkout/paid?view=refund`. A full confirmed refund stops the outstanding delivery. A partial refund (including postage only) preserves it. A credit note without a successful Stripe refund does not release stock. For a missed refund delivery, resend a subscribed event in Stripe. The worker rereads the current payment and ERP deduplicates individual refund IDs.
 
+Use an authenticated admin session to call `GET /admin/checkout/connections` before or after the switch.
+The gateway and Stripe Worker independently check the ERP schema and their own Access role. The gateway
+also proves its operator key. The Stripe Worker checks the key mode and retrieves its own account.
+HTTP 503 identifies failed checks without exposing credentials. HTTP 200 means the connections agree,
+even when `liveEnabled` is false. `signingSecretConfigured` only checks presence and format. Verify the
+live webhook destination, subscriptions and signed delivery separately. No order or reservation is created.
+
 Reconcile open pre-cutover invoices individually before activating the live profile. A paid or cancelled B2B invoice without an ERP reservation returns a retryable error until its historical account record has been reconciled. The current Worker avoids a second stock movement for these invoices.
