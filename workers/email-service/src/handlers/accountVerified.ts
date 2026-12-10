@@ -5,12 +5,12 @@
  */
 
 import type { Environment, EmailResponse } from '../types/email';
-import { createResendClient } from '../utils/resend';
+import { createPostmarkClient } from '../utils/postmark';
 
 /**
  * Send account verified email
  *
- * @param env - Worker environment with SendGrid API key
+ * @param env - Worker environment with Postmark Server API Token
  * @param to - Recipient email address
  * @param firstName - User's first name
  * @param companyName - User's company name
@@ -160,13 +160,10 @@ The B2B Team`;
 </html>`;
 
   try {
-    // Send email via Resend
-    const resendClient = createResendClient(env);
-    const result = await resendClient.sendEmail(to, subject, html, text, {
-      tags: [
-        { name: 'type', value: 'account-verified' },
-        { name: 'platform', value: 'b2b' },
-      ],
+    // Send email via Postmark
+    const postmarkClient = createPostmarkClient(env);
+    const result = await postmarkClient.sendEmail(to, subject, html, text, {
+      tag: 'account-verified',
     });
 
     return result;

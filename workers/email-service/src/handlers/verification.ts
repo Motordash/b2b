@@ -1,5 +1,5 @@
 import type { Environment, EmailResponse } from '../types/email';
-import { createResendClient } from '../utils/resend';
+import { createPostmarkClient } from '../utils/postmark';
 
 /**
  * Core email sending logic - used by both HTTP handler and queue consumer
@@ -130,18 +130,15 @@ This verification email was sent to ${to} for your 4Tparts B2B account.
 You're receiving this because your account was recently approved.
     `;
 
-    // Send email via Resend
-    const resendClient = createResendClient(env);
-    const result = await resendClient.sendEmail(
+    // Send email via Postmark
+    const postmarkClient = createPostmarkClient(env);
+    const result = await postmarkClient.sendEmail(
       to,
       'Your 4Tparts B2B Account Has Been Approved',
       htmlContent,
       textContent,
       {
-        tags: [
-          { name: 'type', value: 'account-approval' },
-          { name: 'platform', value: 'b2b' },
-        ],
+        tag: 'account-approval',
         replyTo: 'support@4tparts.com',
       }
     );
