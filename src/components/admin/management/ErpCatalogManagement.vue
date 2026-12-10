@@ -2,37 +2,21 @@
   <section class="space-y-4" :aria-label="t('management.products')">
     <div v-if="notice" class="admin-note" role="status">{{ notice }}</div>
     <div class="admin-panel">
-      <AdminToolbar
-        v-model="query"
-        :maxlength="100"
-        :placeholder="t('management.catalogSearch')"
-        :active="Boolean(filter)"
-      >
-        <label class="admin-label sm:max-w-xs">
-          {{ t('management.assortment') }}
-          <select v-model="filter" class="admin-input">
-            <option value="">{{ t('management.catalogAll') }}</option>
-            <option value="true">{{ t('management.catalogListed') }}</option>
-            <option value="false">{{ t('management.catalogAvailable') }}</option>
-          </select>
+      <div class="admin-toolbar">
+        <label class="admin-label flex-1">
+          {{ t('management.catalogSearch') }}
+          <input
+            v-model="query"
+            type="search"
+            class="admin-input"
+            maxlength="100"
+            :placeholder="t('management.searchHint')"
+          />
         </label>
-        <button
-          v-if="filter || query"
-          type="button"
-          class="admin-quiet"
-          @click="
-            filter = '';
-            query = '';
-          "
-        >
-          {{ t('management.clear') }}
+        <button type="button" class="admin-primary" :disabled="saving" @click="adding = true">
+          <PlusIcon class="size-5" aria-hidden="true" />{{ t('management.addProduct') }}
         </button>
-        <template #actions
-          ><button type="button" class="admin-primary" :disabled="saving" @click="edit(null)">
-            <PlusIcon class="size-4" aria-hidden="true" />{{ t('management.newProduct') }}
-          </button></template
-        >
-      </AdminToolbar>
+      </div>
       <div ref="results" class="admin-results" tabindex="-1" :aria-busy="loading">
         <Pagination
           v-if="total > pageSize && !failed"
@@ -64,7 +48,6 @@
           <thead>
             <tr>
               <th scope="col">{{ t('management.article') }}</th>
-              <th scope="col">{{ t('management.assortment') }}</th>
               <th scope="col" class="text-right">{{ t('management.b2bPrice') }}</th>
               <th scope="col" class="text-right">
                 <span class="sr-only">{{ t('management.actions') }}</span>
@@ -91,19 +74,6 @@
                   </div>
                 </div>
               </th>
-              <td class="md:whitespace-nowrap" :data-label="t('management.assortment')">
-                <span
-                  class="admin-badge"
-                  :class="
-                    row.published
-                      ? 'bg-success-50 text-success-700'
-                      : 'bg-secondary-100 text-secondary-600'
-                  "
-                >
-                  <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
-                  {{ t(row.published ? 'management.listed' : 'management.unlisted') }}
-                </span>
-              </td>
               <td
                 class="text-right font-semibold whitespace-nowrap text-secondary-900"
                 :data-label="t('management.b2bPrice')"
@@ -124,14 +94,10 @@
                     type="button"
                     class="admin-btn"
                     :disabled="saving"
-                    :aria-label="
-                      t(row.published ? 'management.editFor' : 'management.importFor', {
-                        code: row.item_code,
-                      })
-                    "
+                    :aria-label="t('management.editFor', { code: row.item_code })"
                     @click="edit(row)"
                   >
-                    {{ t(row.published ? 'common.actions.edit' : 'management.import') }}
+                    {{ t('common.actions.edit') }}
                   </button>
                 </div>
               </td>
@@ -150,11 +116,20 @@
       />
     </div>
 
+    <AddProductDialog v-if="adding" :editing="!!draft" @select="edit" @close="adding = false" />
     <AdminDialog
       v-if="draft"
-      :title="selected ? selected.item_code : t('management.newProduct')"
+      :title="
+        t(
+          !selected
+            ? 'management.newProduct'
+            : adding
+              ? 'management.addToB2b'
+              : 'management.editProduct'
+        )
+      "
       :busy="saving"
-      @close="draft = null"
+      @close="closeEditor"
     >
       <form id="admin-product" class="space-y-4" @submit.prevent="save">
         <div
@@ -167,23 +142,31 @@
             {{ t('categories.tryAgain') }}
           </button>
         </div>
-        <p v-if="selected" class="rounded-lg bg-primary-50 p-3 text-sm text-primary-800">
-          {{ t('management.inherit') }}
-        </p>
+        <div v-if="selected" class="flex items-center gap-3 rounded-lg bg-primary-50 p-3 text-sm">
+          <AdminThumbnail :src="selected.image_url" />
+          <div class="min-w-0">
+            <p class="font-semibold">
+              {{ selected.name }}
+              <span class="font-mono text-xs font-normal text-secondary-600">{{
+                selected.item_code
+              }}</span>
+            </p>
+            <p v-if="adding" class="mt-1 text-primary-800">
+              {{ t(selected.shopify_variant_id ? 'management.onlyB2b' : 'management.erpHint') }}
+            </p>
+          </div>
+        </div>
         <fieldset :disabled="saving" class="grid min-w-0 gap-4 sm:grid-cols-2">
           <label class="admin-label"
             >{{ t('management.productName')
-            }}<input
-              v-model="draft.name"
-              class="admin-input"
-              :placeholder="selected?.name"
-              :required="!selected"
-              maxlength="140"
+            }}<input v-model="draft.name" class="admin-input" name="name" required maxlength="140"
           /></label>
           <label class="admin-label"
             >{{ t('management.category') }}
             <select v-model="draft.category_id" class="admin-input">
-              <option value="">{{ t('management.sourceCategory') }}</option>
+              <option value="">
+                {{ t(selected ? 'management.sourceCategory' : 'management.selectCategory') }}
+              </option>
               <option v-for="category in categories" :key="category.id" :value="category.id">
                 {{ category.name }}
               </option>
@@ -198,6 +181,8 @@
           <label class="admin-label"
             >{{ t('management.b2bPrice') }} (€)<input
               v-model="draft.price"
+              name="price"
+              placeholder="0,00"
               class="admin-input"
               type="number"
               inputmode="decimal"
@@ -213,74 +198,70 @@
               inputmode="decimal"
               step="any"
               min="0"
-              :placeholder="String(selected?.weight ?? '')"
+              name="weight"
           /></label>
           <label class="admin-label sm:col-span-2"
             >{{ t('management.description')
             }}<textarea
               v-model="draft.description"
               class="admin-input"
-              rows="3"
-              :placeholder="selected?.description"
-            />
-          </label>
-          <label class="admin-label sm:col-span-2"
-            >{{ t('management.imageUrl')
-            }}<input
-              v-model.trim="draft.image_url"
-              class="admin-input"
-              type="url"
-              :placeholder="selected?.image_url"
-          /></label>
-          <label class="admin-label sm:col-span-2"
-            >{{ t('management.gallery')
-            }}<textarea
-              v-model="draft.gallery"
-              class="admin-input"
-              rows="2"
-              :placeholder="galleryUrls(selected).join('\n')"
+              rows="4"
+              name="description"
+              maxlength="12000"
             />
           </label>
         </fieldset>
-        <fieldset class="min-w-0" :disabled="saving">
-          <legend class="mb-2 text-sm font-medium">{{ t('management.specs') }}</legend>
-          <div
-            v-for="(spec, i) in draft.specifications"
-            :key="i"
-            class="mb-2 flex items-center gap-2"
-          >
-            <input
-              v-model.trim="spec.spec_key"
-              class="admin-input"
-              :aria-label="t('management.property')"
-              :placeholder="t('management.property')"
-              required
-            />
-            <input
-              v-model.trim="spec.spec_value"
-              class="admin-input"
-              :aria-label="t('management.value')"
-              :placeholder="t('management.value')"
-              required
-            />
+        <CatalogPhotos
+          ref="photoEditor"
+          v-model="draft.images"
+          :existing="!!selected"
+          :disabled="saving"
+        />
+        <details class="border-t border-secondary-200 pt-3">
+          <summary class="cursor-pointer text-sm font-medium">
+            {{ t('management.specs') }}
+            <span v-if="draft.specifications.length">({{ draft.specifications.length }})</span>
+          </summary>
+          <fieldset class="mt-3 min-w-0" :disabled="saving">
+            <div
+              v-for="(spec, i) in draft.specifications"
+              :key="i"
+              class="mb-2 flex items-center gap-2"
+            >
+              <input
+                v-model.trim="spec.spec_key"
+                class="admin-input"
+                :aria-label="t('management.property')"
+                :placeholder="t('management.property')"
+                required
+              />
+              <input
+                v-model.trim="spec.spec_value"
+                class="admin-input"
+                :aria-label="t('management.value')"
+                :placeholder="t('management.value')"
+                required
+              />
+              <button
+                type="button"
+                class="admin-quiet"
+                :aria-label="t('management.removeSpec')"
+                @click="draft.specifications.splice(i, 1)"
+              >
+                <XMarkIcon class="size-4" aria-hidden="true" />
+              </button>
+            </div>
             <button
               type="button"
-              class="admin-quiet"
-              :aria-label="t('management.removeSpec')"
-              @click="draft.specifications.splice(i, 1)"
+              class="admin-btn"
+              @click="draft.specifications.push({ spec_key: '', spec_value: '' })"
             >
-              <XMarkIcon class="size-4" aria-hidden="true" />
+              <PlusIcon class="size-4" aria-hidden="true" />{{ t('management.addSpec') }}
             </button>
-          </div>
-          <button
-            type="button"
-            class="admin-btn"
-            @click="draft.specifications.push({ spec_key: '', spec_value: '' })"
-          >
-            <PlusIcon class="size-4" aria-hidden="true" />{{ t('management.addSpec') }}
-          </button>
-        </fieldset>
+          </fieldset>
+        </details>
         <label
+          v-if="selected?.published"
           class="flex items-center gap-2 border-t border-secondary-200 pt-4 text-sm font-medium"
         >
           <input
@@ -288,16 +269,47 @@
             type="checkbox"
             class="size-4 accent-primary-700"
             :disabled="saving"
-          />{{ t('management.sell') }}
+          />
+          {{ t('management.sell') }}
         </label>
+        <p v-if="!draft.published" class="text-sm text-secondary-700">
+          {{ t('management.unlistHint') }}
+        </p>
       </form>
       <template #actions>
+        <p v-if="readOnly" role="status" class="w-full text-sm text-secondary-600">
+          {{ t('management.previewOnly') }}
+        </p>
         <p v-if="error" role="alert" class="admin-alert w-full">{{ error }}</p>
-        <button type="button" class="admin-btn" :disabled="saving" @click="draft = null">
+        <button
+          v-if="adding"
+          type="button"
+          class="admin-btn mr-auto"
+          :disabled="saving"
+          @click="draft = null"
+        >
+          <ArrowLeftIcon class="size-4" aria-hidden="true" />{{ t('management.back') }}
+        </button>
+        <button v-else type="button" class="admin-btn" :disabled="saving" @click="closeEditor">
           {{ t('common.actions.cancel') }}
         </button>
-        <button form="admin-product" type="submit" class="admin-primary" :disabled="saving">
-          {{ t(saving ? 'management.saving' : 'common.actions.save') }}
+        <button
+          form="admin-product"
+          type="submit"
+          class="admin-primary"
+          :disabled="saving || readOnly"
+        >
+          {{
+            t(
+              saving
+                ? 'management.saving'
+                : adding
+                  ? 'management.addToB2b'
+                  : draft.published
+                    ? 'common.actions.save'
+                    : 'management.hideB2b'
+            )
+          }}
         </button>
       </template>
     </AdminDialog>
@@ -309,51 +321,30 @@ import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePriceFormatter } from '../../../utils/price';
 import AdminThumbnail from '../AdminThumbnail.vue';
-import { PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline';
+import { PlusIcon, XMarkIcon, ArrowLeftIcon } from '@heroicons/vue/24/outline';
 import { useAuthStore } from '../../../stores/auth';
-import AdminToolbar from '../AdminToolbar.vue';
 import AdminDialog from '../AdminDialog.vue';
 import Pagination from '../../Pagination.vue';
-import { useListRequest, useResultsFocus } from '../listing';
+import { useResultsFocus } from '../listing';
+import { descriptionText } from '../../product/ProductDescription';
+import { type Item, endpoint, pageSize, useCatalogPage } from './catalogPage';
+import AddProductDialog from './AddProductDialog.vue';
+import CatalogPhotos from './CatalogPhotos.vue';
 
-type Specification = { spec_key: string; spec_value: string };
-type Fields = {
-  name: string;
-  description: string;
-  image_url: string;
-  weight: number | null;
-  specifications: Specification[];
-};
-type Item = Fields & {
-  category_id?: string;
-  images?: Array<string | { image_url: string }>;
-  item_code: string;
-  price: number | null;
-  published: boolean;
-  revision: string;
-  overrides?: Partial<Fields> & { images?: string[] | null };
-};
-type Draft = Omit<Fields, 'weight'> & {
+type Draft = Pick<Item, 'name' | 'description' | 'specifications' | 'published'> & {
   weight: number | '';
   price: number | '';
-  published: boolean;
   category_id: string;
-  gallery: string;
+  images: string[];
 };
 
 const auth = useAuthStore();
-const endpoint =
-  (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:5174').replace(/\/$/, '') +
-  '/api/commerce/operator/catalog';
 const { t } = useI18n();
 const formatPrice = usePriceFormatter();
-const pageSize = 30;
-const rows = ref<Item[]>([]);
-const total = ref(0);
+const { rows, total, page, query, loading, failed, refresh, changePage } = useCatalogPage(true);
+const readOnly = document.getElementById('app')?.hasAttribute('data-portal-readonly');
+const adding = ref(false);
 const categories = ref<{ id: string; name: string }[]>([]);
-const page = ref(1);
-const filter = ref('');
-const query = ref('');
 const categoriesFailed = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -363,51 +354,38 @@ const draft = ref<Draft | null>(null);
 let original = '';
 let requestId = '';
 const { focusResults } = useResultsFocus();
-const { loading, failed, refresh, schedule } = useListRequest(async (signal) => {
-  // The operator API always returns a maximum of 30 rows and accepts offset only.
-  const params = new URLSearchParams({
-    q: query.value.trim(),
-    offset: String((page.value - 1) * pageSize),
-  });
-  if (filter.value) params.set('published', filter.value);
-  const response = await auth.authenticatedFetch(endpoint + '?' + params, { signal });
-  if (!response.ok) throw new Error();
-  const data = await response.json();
-  if (signal.aborted) return;
-  if (!Array.isArray(data?.products) || !Number.isSafeInteger(data.total) || data.total < 0)
-    throw new Error();
-  rows.value = data.products;
-  total.value = data.total;
-  const last = Math.max(1, Math.ceil(total.value / pageSize));
-  if (page.value > last) {
-    page.value = last;
-    await refresh();
-  }
-});
+
+const photoEditor = ref<InstanceType<typeof CatalogPhotos>>();
 
 async function goToPage(target: number) {
-  page.value = target;
-  await refresh();
+  await changePage(target);
   if (!loading.value) await focusResults();
 }
 
+function closeEditor() {
+  draft.value = null;
+  adding.value = false;
+}
+
 function galleryUrls(row: Item | null) {
-  return (row?.images ?? []).map((image) => (typeof image === 'string' ? image : image.image_url));
+  const gallery = (row?.images ?? []).map((image) =>
+    typeof image === 'string' ? image : image.image_url
+  );
+  return [...new Set([row?.image_url ?? '', ...gallery].filter(Boolean))];
 }
 
 function edit(row: Item | null) {
   selected.value = row;
   error.value = notice.value = '';
-  const fields = row?.overrides;
+  // Compare what the administrator sees. Never replace inherited markup or images on a price-only edit.
   draft.value = {
     category_id: row?.category_id ?? '',
-    gallery: fields?.images?.join('\n') ?? '',
-    name: fields?.name ?? '',
-    image_url: fields?.image_url ?? '',
-    description: fields?.description ?? '',
+    images: galleryUrls(row),
+    name: row?.name ?? '',
+    description: descriptionText(row?.description ?? ''),
     price: row?.price ?? '',
-    weight: fields?.weight ?? '',
-    published: row ? true : false,
+    weight: row?.weight ?? '',
+    published: true,
     specifications: (row?.specifications ?? []).map((spec) => ({ ...spec })),
   };
   original = JSON.stringify({ ...draft.value, published: Boolean(row?.published) });
@@ -415,7 +393,8 @@ function edit(row: Item | null) {
 }
 
 async function save() {
-  if (!draft.value || saving.value) return;
+  if (!draft.value || saving.value || readOnly) return;
+  if (!photoEditor.value?.addPending()) return;
   const previous = JSON.parse(original) as Draft;
   const body: Record<string, unknown> = selected.value
     ? { item: selected.value.item_code, revision: selected.value.revision }
@@ -424,12 +403,13 @@ async function save() {
     if (selected.value && JSON.stringify(value) === JSON.stringify(previous[field as keyof Draft]))
       continue;
     if (field === 'price' && value === '') continue;
-    if (field === 'gallery')
-      body.images = String(value)
-        .split(/\r?\n/)
-        .map((url) => url.trim())
-        .filter(Boolean);
-    else body[field] = field === 'weight' && value === '' ? null : value;
+    if (field === 'images') body.image_url = draft.value.images[0] ?? '';
+    if (field === 'description') {
+      // Product pages render HTML. Keep the administrator's new plain text literal.
+      const text = document.createElement('div');
+      text.textContent = draft.value.description;
+      body.description = text.innerHTML.replace(/\n/g, '<br>');
+    } else body[field] = field === 'weight' && value === '' ? null : value;
   }
   saving.value = true;
   error.value = notice.value = '';
@@ -446,7 +426,7 @@ async function save() {
     if (response.status === 422) throw new Error(t('management.catalogInvalid'));
     if (!response.ok) throw new Error(t('management.catalogUnconfirmed'));
     const saved = await response.json();
-    draft.value = null;
+    closeEditor();
     await refresh();
     notice.value = t(
       saved.product.published ? 'management.catalogPublished' : 'management.catalogDraft',
@@ -459,10 +439,8 @@ async function save() {
   }
 }
 
-watch([query, filter], () => {
-  page.value = 1;
+watch(query, () => {
   notice.value = '';
-  schedule();
 });
 
 async function loadCategories() {

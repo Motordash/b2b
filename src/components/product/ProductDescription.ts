@@ -47,6 +47,24 @@ const excluded = new Set([
   'template',
 ]);
 
+// Work in an inert fragment. The editor never mounts markup or loads embedded images.
+export function descriptionText(content: string) {
+  const template = document.createElement('template');
+  template.innerHTML = content;
+  const fragment = template.content;
+  fragment.querySelectorAll([...excluded].join(',')).forEach((node) => node.remove());
+  fragment
+    .querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr,br,hr,blockquote,dt,dd')
+    .forEach((node) => {
+      node.after('\n');
+    });
+  fragment.querySelectorAll('td,th').forEach((node) => node.after(' '));
+  return (fragment.textContent ?? '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/ *\n\s*/g, '\n')
+    .trim();
+}
+
 function webUrl(value: string | null) {
   if (!value) return;
   try {

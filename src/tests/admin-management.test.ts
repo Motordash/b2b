@@ -142,9 +142,171 @@ it('pages in ERP batches of 30, resets the offset and ignores superseded catalog
   await flushPromises();
   expect(screen.get('tbody').text()).toContain('new search');
   expect(screen.text()).not.toContain('Stale result');
-  await screen.get('.admin-toolbar select').setValue('false');
-  await vi.waitFor(() => expect(requests[requests.length - 1]?.get('published')).toBe('false'));
+  expect(requests.every((q) => q.get('published') === 'true')).toBe(true);
+  expect(screen.find('.admin-toolbar select').exists()).toBe(false);
   expect(requests[requests.length - 1]?.get('q')).toBe('new search');
+});
+
+const b2c = {
+  item_code: 'TP-00067',
+  shopify_variant_id: '9087',
+  revision: 'revision-1',
+  published: false,
+  name: 'Intake Manifold',
+  price: 1.3,
+  weight: 0.2,
+  category_id: 'components',
+  image_url: 'https://images.example/part.webp',
+  images: [{ image_url: 'https://images.example/part.webp' }],
+  description:
+    '<p data-start="135">Suitable&nbsp;for Honda</p><ul><li>Gasket</li><li>Ring</li></ul><script>unsafe()</script>',
+  specifications: [{ spec_key: 'Diameter', spec_value: '16 mm' }],
+};
+const listed = { ...b2c, name: 'Listed', published: true, item_code: 'TP-1' };
+
+async function catalogScreen(saveStatus = 200) {
+  const writes: Record<string, unknown>[] = [];
+  const reads: URLSearchParams[] = [];
+  request.mockImplementation(async (url: string, options: RequestInit = {}) => {
+    if (url.endsWith('/categories'))
+      return Response.json({ categories: [{ id: 'components', name: 'Onderdelen' }] });
+    if (options.method === 'POST') {
+      const body = JSON.parse(String(options.body));
+      writes.push(body);
+      return Response.json({ product: { ...b2c, ...body } }, { status: saveStatus });
+    }
+    const params = new URL(url).searchParams;
+    reads.push(params);
+    const products =
+      params.get('published') === 'true'
+        ? [listed, b2c] // A leaked unpublished row should never appear on the main screen.
+        : [
+            b2c,
+            listed,
+            { ...b2c, item_code: 'B2B-123', name: 'Local draft', shopify_variant_id: null },
+          ];
+    return Response.json({ products, total: products.length });
+  });
+  const screen = mountWithPlugins(Catalog, { locale: 'nl', stubs: { Teleport: true } });
+  await flushPromises();
+  async function click(label: string) {
+    const button = screen.findAll('button').find((b) => b.text().startsWith(label));
+    expect(button, label).toBeDefined();
+    await button!.trigger('click');
+    await flushPromises();
+  }
+  return { screen, writes, reads, click };
+}
+
+it('separates B2B from B2C search, preserves the search on back and imports only the changed values', async () => {
+  const { screen, writes, reads, click } = await catalogScreen();
+  expect(screen.get('tbody').text()).toContain('TP-1');
+  expect(screen.text()).not.toContain('TP-00067');
+  await click('Voeg product toe');
+  expect(screen.get('dialog').text()).toContain('Nieuw product');
+  expect(reads).toHaveLength(1);
+  await click('Importeren van B2C');
+  expect(screen.get('dialog').text()).not.toContain('Listed');
+  expect(screen.get('dialog').text()).not.toContain('Local draft');
+  await screen.get('dialog input[type=search]').setValue('  TP-00067 ');
+  await vi.waitFor(() => expect(reads[reads.length - 1]?.get('q')).toBe('TP-00067'));
+  expect(reads[reads.length - 1]?.get('published')).toBe('false');
+  expect(screen.get('dialog details').text()).toContain('Local draft');
+  await click('Intake Manifold');
+  expect((screen.get('textarea[name=description]').element as HTMLTextAreaElement).value).toBe(
+    'Suitable for Honda\nGasket\nRing'
+  );
+  expect((screen.get('input[name=name]').element as HTMLInputElement).value).toBe(b2c.name);
+  expect(screen.get('form img').attributes('src')).toBe(b2c.image_url);
+  await click('Terug');
+  expect((screen.get('dialog input[type=search]').element as HTMLInputElement).value.trim()).toBe(
+    'TP-00067'
+  );
+  expect(writes).toHaveLength(0);
+  await click('Intake Manifold');
+  await screen.get('input[name=price]').setValue('2.35');
+  await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(writes).toEqual([
+    { item: b2c.item_code, revision: b2c.revision, published: true, price: 2.35 },
+  ]);
+  expect(reads[reads.length - 1]?.get('published')).toBe('true');
+  expect(screen.find('dialog').exists()).toBe(false);
+});
+
+it('creates an independent B2B product only on submit and reuses its ID on retry', async () => {
+  const { screen, writes, reads, click } = await catalogScreen(503);
+  await click('Voeg product toe');
+  await click('Nieuw product');
+  expect(reads).toHaveLength(1);
+  expect(writes).toHaveLength(0);
+  expect(screen.get('[name=price]').attributes('required')).toBeDefined();
+  await screen.get('[name=name]').setValue('Dealer pack');
+  await screen.get('[name=price]').setValue('24.50');
+  for (let i = 0; i < 2; i++) {
+    await screen.get('form').trigger('submit');
+    await flushPromises();
+    expect(screen.get('[role=alert]').text()).toContain('Opslaan');
+  }
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toMatchObject({
+    request_id: expect.any(String),
+    name: 'Dealer pack',
+    published: true,
+    price: 24.5,
+  });
+  expect(writes[0]).not.toHaveProperty('item');
+  expect(writes[1]).toEqual(writes[0]);
+});
+
+it('chooses a main photo without exposing inherited links and treats new copy as text', async () => {
+  const { screen, writes, click } = await catalogScreen();
+  await click('Listed');
+  const input = screen.get('input[name=image_url]');
+  expect((input.element as HTMLInputElement).value).toBe('');
+  await input.setValue('https://images.example/new.webp');
+  await click('Foto toevoegen');
+  await screen.get('button[aria-pressed="false"]').trigger('click');
+  await screen.get('[name=description]').setValue('A & B\n<important>');
+  await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(writes).toEqual([
+    {
+      item: listed.item_code,
+      revision: listed.revision,
+      image_url: 'https://images.example/new.webp',
+      images: ['https://images.example/new.webp', b2c.image_url],
+      description: 'A &amp; B<br>&lt;important&gt;',
+    },
+  ]);
+});
+
+it('can unlist a product without overwriting its inherited data', async () => {
+  const { screen, writes, click } = await catalogScreen();
+  await click('Listed');
+  await screen.get('input[type=checkbox]').setValue(false);
+  expect(screen.get('dialog footer').text()).toContain('Verbergen op B2B');
+  await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(writes).toEqual([{ item: 'TP-1', revision: 'revision-1', published: false }]);
+});
+
+it('keeps the private production preview read-only even for a keyboard submit', async () => {
+  const root = document.createElement('div');
+  root.id = 'app';
+  root.setAttribute('data-portal-readonly', '');
+  document.body.append(root);
+  try {
+    const { screen, writes, click } = await catalogScreen();
+    await click('Voeg product toe');
+    await click('Nieuw product');
+    expect(screen.get('dialog [type=submit]').attributes('disabled')).toBeDefined();
+    await screen.get('form').trigger('submit');
+    await flushPromises();
+    expect(writes).toHaveLength(0);
+  } finally {
+    root.remove();
+  }
 });
 
 it('returns to a valid ERP page when the last page disappears', async () => {
@@ -154,7 +316,8 @@ it('returns to a valid ERP page when the last page disappears', async () => {
     const offset = new URL(url).searchParams.get('offset')!;
     offsets.push(offset);
     return Response.json({
-      products: offset === '60' ? [] : [{ item_code: 'TP-1', name: 'Product ' + offset }],
+      products:
+        offset === '60' ? [] : [{ item_code: 'TP-1', name: 'Product ' + offset, published: true }],
       total: offsets.length === 1 ? 61 : 60,
     });
   });

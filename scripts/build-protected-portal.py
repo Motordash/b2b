@@ -22,6 +22,7 @@ for p in sorted(dist.rglob("*")):
         assert b"b2b-api-gateway-dev." not in data and b"b2b-api-gateway.benkee" not in data
     if p.name == "index.html":
         assert b'<div id="app">' in data
+        data = data.replace(b'<div id="app">', b'<div id="app" data-portal-readonly>')
         data = data.replace(b'</body>',b'''<aside style="position:fixed;bottom:0;left:0;z-index:99999;border-radius:0 8px 0 0;background:#183547;color:white;padding:7px 14px;display:flex;gap:15px;align-items:center;font:13px system-ui"><span>Productiepreview &middot; Alleen bekijken</span><form action="/_exit" method="post"><button style="color:white;text-decoration:underline">Sluiten</button></form></aside></body>''')
     assets["/"+p.relative_to(dist).as_posix()] = [mime,base64.b64encode(data).decode()]
 assert "/index.html" in assets and any(b"https://4tparts.com/_portal/api/invoices/quote" in p.read_bytes() for p in dist.glob("assets/Checkout-*.js"))
