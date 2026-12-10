@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import { checkoutAvailability, erpFeatureEnabled, listChannelPolicies } from '@b2b/types';
 import checkout from '../src/routes/invoices.routes';
-import admin from '../src/routes/admin/admin.routes';
+import admin, { connectionReport } from '../src/routes/admin/admin.routes';
 import { ensureErpCustomer } from '../src/utils/erp-profile';
 import stripeWorker from '../../stripe-service/src/index';
 import webhooks from '../../stripe-service/src/routes/webhooks.routes';
@@ -175,7 +175,7 @@ it('checks existing customer ownership through the signed internal Stripe bindin
 const connectionsPath = '/checkout/connections';
 const adminHeaders = {headers: {'X-Fixture-Role': 'admin'}};
 
-function connectionsFixture(options: Partial<StripeEnv> = {}) {
+function connectionsFixture(options: Partial<StripeEnv> = {}, installed?: object) {
   const env = {...live, ERP_CHECKOUT_LIVE_ENABLED: 'false', SERVICE_SECRET: 'fixture-internal'};
   const stripe = {...env, ERPNEXT_ACCESS_CLIENT_ID: 'fixture-stripe', ...options};
   const binding = vi.fn((request: Request) => stripeWorker.fetch(request, stripe));
@@ -185,7 +185,7 @@ function connectionsFixture(options: Partial<StripeEnv> = {}) {
     const headers = new Headers(init.headers);
     const valid = headers.get('CF-Access-Client-Id') === 'fixture-' + role &&
       headers.get('X-Checkout-Channel-Key') === (role === 'gateway' ? 'fixture-admin' : null);
-    return valid ? Response.json({mode: 'production', role}) : new Response(null, {status: 403});
+    return valid ? Response.json({mode: 'production', role, ...installed}) : new Response(null, {status: 403});
   });
   vi.stubGlobal('fetch', api);
   mocks.account.mockResolvedValue({id: 'acct_LiveFixture'});
@@ -254,4 +254,33 @@ it('rejects a redirect, a reversed ERP role, an incorrect site and an unavailabl
   const result = await admin.request(connectionsPath, adminHeaders, gateway);
   expect(result.status).toBe(503);
   expect(await result.text()).not.toContain('private token');
+});
+
+const installedApp = {mode: 'installed', app: 'b2b_checkout', version: '0.2.0', commerce: false};
+
+it('verifies the installation through both workers without satisfying native checkout readiness', async () => {
+  const {gateway, api} = connectionsFixture({}, installedApp);
+  const report = await connectionReport(gateway, true);
+  expect(report.liveEnabled).toBe(false);
+  expect(Object.values(report.checks).every(Boolean)).toBe(true);
+  expect(api).toHaveBeenCalledTimes(2);
+  expect((await admin.request(connectionsPath, adminHeaders, gateway)).status).toBe(503);
+  expect((await connectionReport({...gateway, ERP_CHECKOUT_LIVE_ENABLED: 'true'}, true)).checks.gatewayErp).toBe(false);
+  await expect(checkoutAvailability(gateway)).rejects.toThrow();
+  expect(mocks.write).not.toHaveBeenCalled();
+  expect(mocks.draft).not.toHaveBeenCalled();
+});
+
+it.each([{version:'0.1.0'}, {app:'other'}, {commerce:true}, {mode:'test'}, {role:'other'}])(
+  'rejects a mismatched installation response %s', async mismatch => {
+    const {gateway} = connectionsFixture({}, {...installedApp, ...mismatch});
+    const {checks} = await connectionReport(gateway, true);
+    expect(checks.gatewayErp).toBe(false);
+    expect(checks.stripeErp).toBe(false);
+  });
+
+it('protects the internal Stripe installation check', async () => {
+  const res = await stripeWorker.fetch(new Request('https://internal/checkout/installation'), live);
+  expect(res.status).toBe(403);
+  expect(mocks.account).not.toHaveBeenCalled();
 });

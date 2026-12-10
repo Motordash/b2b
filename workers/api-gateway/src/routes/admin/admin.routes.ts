@@ -39,12 +39,11 @@ interface StripeConnections {
   liveEnabled: boolean;
 }
 
-admin.get('/checkout/connections', async c => {
-  const env = c.env;
+export async function connectionReport(env: Env, installation = false) {
   const [gatewayErp, response] = await Promise.all([
-    checkErpConnection(env, 'gateway'),
+    checkErpConnection(env, 'gateway', installation),
     callService<never, StripeConnections>(env.STRIPE_SERVICE, env.SERVICE_SECRET, {
-      path: '/checkout/connections', method: 'GET',
+      path: installation ? '/checkout/installation' : '/checkout/connections', method: 'GET',
     }).catch(() => null),
   ]);
   const stripe = response?.ok && response.data?.environment === env.ENVIRONMENT ? response.data : null;
@@ -56,8 +55,13 @@ admin.get('/checkout/connections', async c => {
     signingSecretConfigured: stripe?.signingSecretConfigured === true,
     switchesMatch: stripe?.liveEnabled === liveEnabled,
   };
+  return {environment: env.ENVIRONMENT, liveEnabled, checks};
+}
+
+admin.get('/checkout/connections', async c => {
+  const report = await connectionReport(c.env);
   c.header('Cache-Control', 'no-store');
-  return c.json({environment: env.ENVIRONMENT, liveEnabled, checks}, Object.values(checks).every(Boolean) ? 200 : 503);
+  return c.json(report, Object.values(report.checks).every(Boolean) ? 200 : 503);
 });
 
 // ============================================================================

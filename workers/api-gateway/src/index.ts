@@ -143,4 +143,5 @@ app.onError((err, c) => {
   );
 });
 
+export { connectionReport } from './routes/admin/admin.routes';
 export default app;

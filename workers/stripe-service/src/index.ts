@@ -62,8 +62,9 @@ app.get('/health', (c) => {
 // CUSTOMER ROUTES
 // ============================================================================
 
-app.get('/checkout/connections', createServiceAuthMiddleware({enforceInEnv: 'all'}), async c => {
-  const [erp, account] = await Promise.all([checkErpConnection(c.env, 'stripe'), checkStripeAccount(c.env)]);
+app.get('/checkout/:probe{connections|installation}', createServiceAuthMiddleware({enforceInEnv: 'all'}), async c => {
+  const installation = c.req.param('probe') === 'installation';
+  const [erp, account] = await Promise.all([checkErpConnection(c.env, 'stripe', installation), checkStripeAccount(c.env)]);
   c.header('Cache-Control', 'no-store');
   return c.json({
     environment: c.env.ENVIRONMENT, erp, account,

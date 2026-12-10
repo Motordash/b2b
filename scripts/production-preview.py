@@ -52,7 +52,29 @@ def preview_credentials(private):
     return json.loads(path.read_text())
 
 
-def stage(role,expected,build,git,setup=False):
+def erp_credentials(role, directory):
+    if role not in ("api-gateway", "stripe-service") or directory.stat().st_mode & 0o077:
+        raise SystemExit("Private ERP directory and a checkout Worker required")
+
+    def read(name):
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
+            raise SystemExit("Private ERP credential file required")
+        return path.read_text().strip()
+
+    identities = json.loads(read("workers.json"))
+    if identities["gateway"]["client"] == identities["stripe"]["client"]:
+        raise SystemExit("Separate ERP credentials required")
+    identity = identities["gateway" if role == "api-gateway" else "stripe"]
+    values = {"ERPNEXT_ACCESS_CLIENT_ID": identity["client"], "ERPNEXT_ACCESS_CLIENT_SECRET": identity["secret"]}
+    if role == "api-gateway":
+        values["ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN"] = read("channel.key")
+    if any(not isinstance(v, str) or len(v) < 32 for v in values.values()):
+        raise SystemExit("Invalid ERP credentials")
+    return {name: {"type": "secret_text", "text": value} for name, value in values.items()}
+
+
+def stage(role,expected,build,git,setup=False,erp_access=None):
     if active(role)!=expected: raise SystemExit("Production changed, check the baseline")
     resources=api(f"scripts/b2b-{role}/versions/{expected}")["resources"]
     old={b["name"]:b for b in resources["bindings"]}
@@ -61,10 +83,14 @@ def stage(role,expected,build,git,setup=False):
         assert not any(b.get("service","").endswith("-dev") for b in old.values())
     env={k:dict(type="inherit",version_id=expected) for k in old}
     secrets_for_role={"maintenance":["SESSION_KEY","CODE_MAC","PORTAL_PROXY_KEY"],
-        "api-gateway":["PORTAL_PROXY_KEY"],"stripe-service":["RELEASE_CHECK_KEY"]}
+        "api-gateway":["PORTAL_PROXY_KEY","RELEASE_CHECK_KEY"],"stripe-service":["RELEASE_CHECK_KEY"]}
     private=preview_credentials(build)
     for key in secrets_for_role[role]:
         env[key]={"type":"secret_text","text":private[key]}
+    if erp_access:
+        env.update(erp_credentials(role,erp_access))
+    if role == "stripe-service" and "ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN" in env:
+        raise SystemExit("Channel administration key is gateway-only")
     files=["production.mjs","index.js"]
     if role=="maintenance":
         env.update(GATEWAY={"type":"service","service":"b2b-api-gateway"},
@@ -127,12 +153,13 @@ def main():
     parser.add_argument("expected")
     parser.add_argument("--build",type=Path,required=True)
     parser.add_argument("--setup-events",action="store_true",help="Temporary Stripe-only entry point, expires automatically")
+    parser.add_argument("--erp-access",type=Path,help="Private directory with scoped production Worker identities")
     opt=parser.parse_args()
     role=opt.role
     git=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     if opt.action=="stage":
         subprocess.run(["git","diff","--quiet","HEAD","--","workers","src","packages","scripts","index.html"],cwd=ROOT,check=True)
-        return stage(role,opt.expected,opt.build,git,opt.setup_events)
+        return stage(role,opt.expected,opt.build,git,opt.setup_events,opt.erp_access)
     record=json.loads((opt.build/(role+"-candidate.json")).read_text())
     old,new=record["previous"],record["version"]
     if opt.action=="rollback": old,new=new,old

@@ -76,10 +76,11 @@ function originConnection(env: CheckoutOriginEnv, mode: 'live' | 'test' | undefi
 }
 
 // Works before the sales switch. No caller-controlled paths, request bodies or write methods.
-export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway' | 'stripe'): Promise<boolean> {
+export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway' | 'stripe', installation = false): Promise<boolean> {
   try {
     const production = env.ENVIRONMENT === 'production';
     if (!production && env.ENVIRONMENT !== 'development') return false;
+    if (installation && (!production || env.ERP_CHECKOUT_LIVE_ENABLED !== 'false')) return false;
     const {url, headers} = originConnection(env, production ? 'live' : 'test', role === 'gateway');
     const path = role === 'gateway' ? 'reserve' : 'bind';
     const response = await fetch(url.origin + '/checkout/' + path + '?view=readiness', {
@@ -87,7 +88,11 @@ export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway'
       redirect: 'manual', signal: AbortSignal.timeout(10000),
     });
     if (response.status !== 200 || !response.headers.get('content-type')?.includes('application/json')) return false;
-    const result = await response.json() as {role?: string; mode?: string};
+    const result = await response.json() as Record<string, unknown>;
+    if (installation) {
+      return result.role === role && result.mode === 'installed' && result.app === 'b2b_checkout' &&
+        result.version === '0.2.0' && result.commerce === false;
+    }
     return result.role === role && result.mode === (production ? 'production' : 'test');
   } catch {
     return false;

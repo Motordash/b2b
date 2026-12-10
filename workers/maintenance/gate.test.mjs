@@ -56,6 +56,8 @@ test('valid code opens normal login. Expired and tampered sessions fail closed',
   const post=await send('/_portal/auth/login',{method:'POST',body:loginBody,headers:{cookie,origin,'Content-Type':'application/json'}});
   assert.equal(post.status,200);assert.equal(api.method,'POST');assert.equal(await api.text(),loginBody);
   assert.equal(api.headers.get('Cookie'),null);
+  await send('/_portal/internal/4tparts/connection-status',{headers:{cookie,'X-Release-Check':key}});
+  assert.equal(api.headers.get('X-Release-Check'),null);
   const close=await send('/_exit',{method:'POST',headers:{cookie,origin}});
   assert.match(close.headers.get('Set-Cookie'),/Max-Age=0/);
 });
@@ -72,4 +74,16 @@ test('browser cannot read live Stripe operator check',async()=>{
   const req=new Request(origin+'/internal/4tparts/stripe-status');
   assert.equal((await service.fetch(req,{})).status,404);
   assert.equal((await service.fetch(req,{RELEASE_CHECK_KEY:'private'})).status,404);
+});
+
+test('installation probe is private and disabled outside the protected preview', async()=>{
+  const gate=await worker('api-gateway/production.mjs');
+  const vars={ENVIRONMENT:'production',PORTAL_STAGE:'preview',RELEASE_CHECK_KEY:key,ERP_CHECKOUT_LIVE_ENABLED:'false'};
+  const url=origin+'/internal/4tparts/connection-status';
+  const headers={'X-Release-Check':key};
+  for(const opts of [{},{headers:{'X-Release-Check':'a'.repeat(64)}},{method:'POST',headers},
+    {headers:{...headers,'X-Portal-Proxy':'private'}}])
+    assert.equal((await gate.fetch(new Request(url,opts),vars)).status,404);
+  for (const opts of [{ENVIRONMENT:'development'},{PORTAL_STAGE:'erp'},{ERP_CHECKOUT_LIVE_ENABLED:'true'}])
+    assert.equal((await gate.fetch(new Request(url,{headers}),{...vars,...opts})).status,404);
 });
