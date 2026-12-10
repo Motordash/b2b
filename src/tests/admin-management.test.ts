@@ -1,4 +1,4 @@
-import { flushPromises, enableAutoUnmount } from '@vue/test-utils';
+import { flushPromises, enableAutoUnmount, DOMWrapper } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import Orders from '../components/admin/management/OrdersManagement.vue';
 import ImageUpload from '../components/admin/ImageUpload.vue';
@@ -32,6 +32,7 @@ vi.mock('vue-router', async (original) => ({
 
 enableAutoUnmount(afterEach);
 afterEach(() => {
+  vi.unstubAllGlobals();
   request.mockReset();
   users.mockReset();
 });
@@ -187,7 +188,9 @@ async function catalogScreen(saveStatus = 200) {
           ];
     return Response.json({ products, total: products.length });
   });
-  const screen = mountWithPlugins(Catalog, { locale: 'nl', stubs: { Teleport: true } });
+  // Exercise the real teleported dialog so child file selections survive reactive updates.
+  mountWithPlugins(Catalog, { locale: 'nl', attachTo: document.body });
+  const screen = new DOMWrapper(document.body);
   await flushPromises();
   async function click(label: string) {
     const button = screen.findAll('button').find((b) => b.text().startsWith(label));
@@ -259,16 +262,69 @@ it('creates an independent B2B product only on submit and reuses its ID on retry
   expect(writes[1]).toEqual(writes[0]);
 });
 
-it('chooses a main photo without exposing inherited links and treats new copy as text', async () => {
+function photoBrowser() {
+  let id = 0;
+  const released = vi.fn();
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL() {
+        return 'blob:test-' + ++id;
+      }
+      static revokeObjectURL = released;
+    }
+  );
+  vi.stubGlobal(
+    'Image',
+    class {
+      decode = async () => {};
+    }
+  );
+  const send = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', send);
+  return { send, released };
+}
+
+function signedImage(name: string) {
+  return Response.json({
+    data: {
+      uploadUrl: 'https://account.r2.cloudflarestorage.com/products/' + name + '?signed',
+      publicUrl: 'https://images.example/' + name,
+    },
+  });
+}
+
+async function selectFiles(
+  screen: Awaited<ReturnType<typeof catalogScreen>>['screen'],
+  ...files: File[]
+) {
+  const input = screen.get('dialog input[type=file]');
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true });
+  await input.trigger('change');
+  await flushPromises();
+}
+
+it('previews a file locally, uploads it on save, and retains existing photos behind the new cover', async () => {
+  const { send, released } = photoBrowser();
   const { screen, writes, click } = await catalogScreen();
   await click('Listed');
-  const input = screen.get('input[name=image_url]');
-  expect((input.element as HTMLInputElement).value).toBe('');
-  await input.setValue('https://images.example/new.webp');
-  await click('Foto toevoegen');
+  expect(screen.find('input[name=image_url]').exists()).toBe(false);
+  const photo = new File(['photo'], 'private-name.webp', { type: 'image/webp' });
+  await selectFiles(screen, photo);
+  expect(screen.find('form img[src^="blob:"]').exists()).toBe(true);
+  expect(send).not.toHaveBeenCalled();
   await screen.get('button[aria-pressed="false"]').trigger('click');
   await screen.get('[name=description]').setValue('A & B\n<important>');
+  const pending = pendingResponse();
+  send.mockResolvedValueOnce(signedImage('new.webp')).mockReturnValueOnce(pending.response);
   await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0]?.[1]?.body).not.toContain('private-name');
+  expect(send.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT', body: photo });
+  expect(screen.get('dialog [type=submit]').attributes('disabled')).toBeDefined();
+  expect(writes).toHaveLength(0);
+  pending.complete(new Response(null, { status: 200 }));
   await flushPromises();
   expect(writes).toEqual([
     {
@@ -279,6 +335,59 @@ it('chooses a main photo without exposing inherited links and treats new copy as
       description: 'A &amp; B<br>&lt;important&gt;',
     },
   ]);
+  expect(released).toHaveBeenCalledWith('blob:test-1');
+});
+
+it('keeps the form open on a failed upload and retries only the missing photo', async () => {
+  const { send } = photoBrowser();
+  const { screen, writes, click } = await catalogScreen();
+  await click('Voeg product toe');
+  await click('Nieuw product');
+  await screen.get('[name=name]').setValue('New product');
+  await screen.get('[name=price]').setValue('14.50');
+  await selectFiles(
+    screen,
+    ...['first.png', 'second.png'].map((name) => new File(['png'], name, { type: 'image/png' }))
+  );
+  send
+    .mockResolvedValueOnce(signedImage('first.png'))
+    .mockResolvedValueOnce(new Response())
+    .mockResolvedValueOnce(signedImage('second.png'))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(screen.get('dialog [role=alert]').text()).toContain('Uploaden mislukt');
+  expect(writes).toHaveLength(0);
+  send.mockResolvedValueOnce(signedImage('retry.png')).mockResolvedValueOnce(new Response());
+  await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(send).toHaveBeenCalledTimes(6);
+  expect(writes[0]).toMatchObject({
+    image_url: 'https://images.example/first.png',
+    images: ['https://images.example/first.png', 'https://images.example/retry.png'],
+  });
+});
+
+it('rejects unsupported and oversized files and never uploads a removed photo', async () => {
+  const { send, released } = photoBrowser();
+  const { screen, click, writes } = await catalogScreen();
+  await click('Listed');
+  await selectFiles(
+    screen,
+    new File(['a'], 'bad.svg', { type: 'image/svg+xml' }),
+    new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.jpg', { type: 'image/jpeg' }),
+    new File(['b'], 'good.jpg', { type: 'image/jpeg' })
+  );
+  expect(screen.get('dialog [role=alert]').text()).toContain('bad.svg');
+  expect(screen.get('dialog [role=alert]').text()).toContain('big.jpg');
+  expect(screen.findAll('form img[src^="blob:"]')).toHaveLength(1);
+  await screen.get('button[aria-label="Afbeelding 2 verwijderen"]').trigger('click');
+  expect(released).toHaveBeenCalledWith('blob:test-1');
+  await screen.get('[name=price]').setValue('22.50');
+  await screen.get('form').trigger('submit');
+  await flushPromises();
+  expect(send).not.toHaveBeenCalled();
+  expect(writes).toEqual([{ item: listed.item_code, revision: listed.revision, price: 22.5 }]);
 });
 
 it('can unlist a product without overwriting its inherited data', async () => {
@@ -293,6 +402,7 @@ it('can unlist a product without overwriting its inherited data', async () => {
 
 it('keeps the private production preview read-only even for a keyboard submit', async () => {
   const root = document.createElement('div');
+  const { send, released } = photoBrowser();
   root.id = 'app';
   root.setAttribute('data-portal-readonly', '');
   document.body.append(root);
@@ -300,10 +410,14 @@ it('keeps the private production preview read-only even for a keyboard submit', 
     const { screen, writes, click } = await catalogScreen();
     await click('Voeg product toe');
     await click('Nieuw product');
+    await selectFiles(screen, new File(['png'], 'private.png', { type: 'image/png' }));
     expect(screen.get('dialog [type=submit]').attributes('disabled')).toBeDefined();
     await screen.get('form').trigger('submit');
     await flushPromises();
     expect(writes).toHaveLength(0);
+    await screen.get('dialog header button').trigger('click');
+    expect(send).not.toHaveBeenCalled();
+    expect(released).toHaveBeenCalledWith('blob:test-1');
   } finally {
     root.remove();
   }
@@ -441,8 +555,8 @@ it('holds the upload indicator until all responses arrive and never presents fai
       const { filename } = JSON.parse(String(options.body));
       return Response.json({
         data: {
-          uploadUrl: 'https://example.invalid/upload/' + filename,
-          publicUrl: '/images/' + filename,
+          uploadUrl: 'https://account.r2.cloudflarestorage.com/upload/' + filename,
+          publicUrl: 'https://images.example/' + filename,
         },
       });
     }

@@ -213,6 +213,7 @@
         </fieldset>
         <CatalogPhotos
           ref="photoEditor"
+          v-model:checking="checkingPhotos"
           v-model="draft.images"
           :existing="!!selected"
           :disabled="saving"
@@ -297,7 +298,7 @@
           form="admin-product"
           type="submit"
           class="admin-primary"
-          :disabled="saving || readOnly"
+          :disabled="saving || readOnly || checkingPhotos"
         >
           {{
             t(
@@ -356,6 +357,7 @@ let requestId = '';
 const { focusResults } = useResultsFocus();
 
 const photoEditor = ref<InstanceType<typeof CatalogPhotos>>();
+const checkingPhotos = ref(false);
 
 async function goToPage(target: number) {
   await changePage(target);
@@ -375,6 +377,7 @@ function galleryUrls(row: Item | null) {
 }
 
 function edit(row: Item | null) {
+  checkingPhotos.value = false;
   selected.value = row;
   error.value = notice.value = '';
   // Compare what the administrator sees. Never replace inherited markup or images on a price-only edit.
@@ -394,26 +397,32 @@ function edit(row: Item | null) {
 
 async function save() {
   if (!draft.value || saving.value || readOnly) return;
-  if (!photoEditor.value?.addPending()) return;
-  const previous = JSON.parse(original) as Draft;
-  const body: Record<string, unknown> = selected.value
-    ? { item: selected.value.item_code, revision: selected.value.revision }
-    : { request_id: requestId };
-  for (const [field, value] of Object.entries(draft.value)) {
-    if (selected.value && JSON.stringify(value) === JSON.stringify(previous[field as keyof Draft]))
-      continue;
-    if (field === 'price' && value === '') continue;
-    if (field === 'images') body.image_url = draft.value.images[0] ?? '';
-    if (field === 'description') {
-      // Product pages render HTML. Keep the administrator's new plain text literal.
-      const text = document.createElement('div');
-      text.textContent = draft.value.description;
-      body.description = text.innerHTML.replace(/\n/g, '<br>');
-    } else body[field] = field === 'weight' && value === '' ? null : value;
-  }
+  if (!photoEditor.value || checkingPhotos.value) return;
   saving.value = true;
   error.value = notice.value = '';
   try {
+    const images = await photoEditor.value.uploadPending().catch(() => {
+      throw new Error(t('management.uploadError'));
+    });
+    const previous = JSON.parse(original) as Draft;
+    const body: Record<string, unknown> = selected.value
+      ? { item: selected.value.item_code, revision: selected.value.revision }
+      : { request_id: requestId };
+    for (const [field, value] of Object.entries({ ...draft.value, images })) {
+      if (
+        selected.value &&
+        JSON.stringify(value) === JSON.stringify(previous[field as keyof Draft])
+      )
+        continue;
+      if (field === 'price' && value === '') continue;
+      if (field === 'images') body.image_url = images[0] ?? '';
+      if (field === 'description') {
+        // Product pages render HTML. Keep the administrator's new plain text literal.
+        const text = document.createElement('div');
+        text.textContent = draft.value.description;
+        body.description = text.innerHTML.replace(/\n/g, '<br>');
+      } else body[field] = field === 'weight' && value === '' ? null : value;
+    }
     const response = await auth.authenticatedFetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

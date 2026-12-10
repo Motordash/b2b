@@ -153,6 +153,7 @@
 
 <script setup lang="ts">
 import { ref, watch, useId } from 'vue';
+import { uploadImage } from './uploadImage';
 import { useI18n } from 'vue-i18n';
 import { PhotoIcon } from '@heroicons/vue/24/outline';
 
@@ -187,11 +188,6 @@ const uploading = ref(false);
 const uploadProgress = ref(0);
 const isDragOver = ref(false);
 const errors = ref<string[]>([]);
-
-// Haal de Worker URL op uit de environment variables, met fallback naar productie
-const workerUrl =
-  import.meta.env.VITE_CLOUDFLARE_WORKER_URL ||
-  'https://b2b-image-handler.benkee-sauter.workers.dev';
 
 // Initialiseer de component met bestaande afbeeldingen
 watch(
@@ -257,42 +253,10 @@ const uploadFiles = async (files: File[]) => {
 
   try {
     const uploadPromises = validFiles.map(async (file) => {
-      // Stap 1: Vraag een presigned URL aan bij de Cloudflare Worker
-      const response = await fetch(`${workerUrl}/api/images`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to get an upload URL (status: ${response.status}): ${errorText}`);
-      }
-
-      const responseData = await response.json();
-
-      // Extract data from the nested response structure
-      const { uploadUrl, publicUrl } = responseData.data || {};
-
-      if (!uploadUrl || !publicUrl) {
-        throw new Error('Invalid response from worker: missing uploadUrl or publicUrl');
-      }
-
-      // Stap 2: Upload het bestand naar de ontvangen presigned URL
-      const uploaded = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type },
-      });
-
-      if (!uploaded.ok) throw new Error();
+      const publicUrl = await uploadImage(file);
       completed += 1;
       uploadProgress.value = Math.round((completed / validFiles.length) * 100);
 
-      // Stap 3: Geef de permanente, publieke URL terug
       return {
         url: publicUrl,
       };
