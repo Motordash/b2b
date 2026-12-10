@@ -9,12 +9,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import en from '@/i18n/locales/en.json';
-import nl from '@/i18n/locales/nl.json';
-import fr from '@/i18n/locales/fr.json';
-import de from '@/i18n/locales/de.json';
+import { messages } from '@/i18n/messages';
 
-const LOCALES = { en, nl, fr, de } as const;
+const LOCALES = messages;
 const LOCALE_NAMES = Object.keys(LOCALES) as Array<keyof typeof LOCALES>;
 const BASE_LOCALE = 'en'; // Reference locale
 

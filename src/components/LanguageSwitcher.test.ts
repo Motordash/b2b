@@ -51,11 +51,7 @@ describe('LanguageSwitcher', () => {
 
     await wrapper.find('button').trigger('click');
 
-    // Find the dropdown container and look for the highlighted option
-    // The active language button should have bg-blue-50 class
-    const dropdownHtml = wrapper.html();
-    expect(dropdownHtml).toContain('bg-blue-50');
-    expect(dropdownHtml).toContain('Nederlands');
+    expect(wrapper.get('button[aria-pressed="true"]').text()).toContain('Nederlands');
   });
 
   it('changes language when option is clicked', async () => {

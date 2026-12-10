@@ -179,14 +179,11 @@ const router = createRouter({
     if (savedPosition) {
       return savedPosition;
     }
-    // For navigating to Products from ProductDetail, the component handles scroll via KeepAlive + onActivated
-    if (to.name === 'Products' && from.name === 'ProductDetail') {
-      return false; // Don't scroll, let component handle it
-    }
-    if (to.name === 'CategoryProducts' && from.name === 'ProductDetail') {
-      return false; // Don't scroll, let component handle it
-    }
-    // Default: scroll to top smoothly
+    if (
+      to.path === from.path &&
+      (to.name === 'Orders' || (to.name === 'Admin' && to.query.tab === from.query.tab))
+    )
+      return false;
     return { top: 0, behavior: 'instant' };
   },
 });

@@ -7,13 +7,11 @@
 
 import { mount, shallowMount, type MountingOptions } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { createPinia, setActivePinia, type Store } from 'pinia';
+import { createPinia, setActivePinia } from 'pinia';
 import type { Component } from 'vue';
+import { expect, vi } from 'vitest';
 
-import en from '@/i18n/locales/en.json';
-import nl from '@/i18n/locales/nl.json';
-import fr from '@/i18n/locales/fr.json';
-import de from '@/i18n/locales/de.json';
+import { messages } from '@/i18n/messages';
 
 type Locale = 'en' | 'nl' | 'fr' | 'de';
 
@@ -33,13 +31,14 @@ export function mountWithPlugins<T extends Component>(component: T, options: Mou
   // Create fresh Pinia for each mount
   const pinia = createPinia();
   setActivePinia(pinia);
+  pinia.state.value = initialState;
 
   // Create i18n with specified locale
   const i18n = createI18n({
     legacy: false,
     locale,
     fallbackLocale: 'en',
-    messages: { en, nl, fr, de },
+    messages,
     missingWarn: false,
     fallbackWarn: false,
   });
@@ -60,7 +59,7 @@ export function mountWithPlugins<T extends Component>(component: T, options: Mou
         ...mocks,
       },
     },
-  });
+  } as Parameters<typeof mount<T>>[1]);
 }
 
 /**
@@ -74,12 +73,13 @@ export function shallowMountWithPlugins<T extends Component>(
 
   const pinia = createPinia();
   setActivePinia(pinia);
+  pinia.state.value = initialState;
 
   const i18n = createI18n({
     legacy: false,
     locale,
     fallbackLocale: 'en',
-    messages: { en, nl, fr, de },
+    messages,
     missingWarn: false,
     fallbackWarn: false,
   });
@@ -100,7 +100,7 @@ export function shallowMountWithPlugins<T extends Component>(
         ...mocks,
       },
     },
-  });
+  } as Parameters<typeof mount<T>>[1]);
 }
 
 /**

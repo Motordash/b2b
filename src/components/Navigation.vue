@@ -1,425 +1,202 @@
-<template>
-  <nav ref="navRef" class="bg-white/95 backdrop-blur-md shadow-sm border-b border-gray-200/80 sticky top-0 z-40">
-    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex justify-between h-14">
-        <!-- Logo and Brand -->
-        <div class="flex items-center">
-          <div class="flex-shrink-0">
-            <router-link to="/" class="flex items-center space-x-2">
-              <img src="/header.svg" alt="4Tparts Logo" class="w-25 h-12" />
-            </router-link>
-          </div>
-
-          <!-- Desktop Navigation -->
-          <div class="hidden md:ml-8 md:flex md:items-center md:space-x-1">
-            <router-link to="/"
-              class="nav-link text-gray-600 hover:text-primary-700 hover:bg-gray-50 px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-150">
-              {{ $t('navigation.home') }}
-            </router-link>
-            <router-link to="/products"
-              class="nav-link text-gray-600 hover:text-primary-700 hover:bg-gray-50 px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-150">
-              {{ $t('navigation.products') }}
-            </router-link>
-            <router-link to="/categories"
-              class="nav-link text-gray-600 hover:text-primary-700 hover:bg-gray-50 px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-150">
-              {{ $t('navigation.categories') }}
-            </router-link>
-            <router-link to="/orders"
-              class="nav-link text-gray-600 hover:text-primary-700 hover:bg-gray-50 px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-150">
-              {{ $t('navigation.orders') }}
-            </router-link>
-            <router-link to="/profile"
-              class="nav-link text-gray-600 hover:text-primary-700 hover:bg-gray-50 px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-150">
-              {{ $t('navigation.profile') }}
-            </router-link>
-            <!-- Replace router-link with button for admin toggle -->
-            <button v-if="authStore.isAdmin" :class="[
-              showAdminPanel
-                ? 'bg-primary-600 text-white shadow-sm'
-                : 'text-gray-600 hover:text-primary-700 hover:bg-gray-50',
-              'px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-150',
-            ]" @click="$emit('toggle-admin')">
-              {{ showAdminPanel ? $t('navigation.backToDashboard') : $t('navigation.adminPanel') }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Right side - Desktop -->
-        <div class="hidden md:flex items-center space-x-4">
-          <!-- Language Switcher -->
-          <LanguageSwitcher />
-          <!-- Cart -->
-          <div class="relative">
-            <button
-              class="p-2 text-gray-500 hover:text-primary-600 relative transition-colors duration-150 cursor-pointer hover:bg-gray-50 rounded-md"
-              @click="toggleCart">
-              <img src="../assets/shoppingcart.svg" alt="Shopping Cart" class="w-6 h-6" />
-              <Transition name="cart-badge">
-                <div v-if="cartStore.item_count > 0" class="absolute -top-1 -right-1 cart-count-badge">
-                  <span class="cart-count-text">
-                    {{ cartStore.item_count > 99 ? '99+' : cartStore.item_count }}
-                  </span>
-                </div>
-              </Transition>
-            </button>
-          </div>
-
-          <!-- User Menu -->
-          <div class="relative">
-            <button
-              class="flex items-center space-x-1.5 text-gray-600 hover:text-primary-700 transition-colors duration-150 hover:bg-gray-50 px-2 py-1.5 rounded-md"
-              @click="toggleUserMenu">
-              <div class="w-7 h-7 bg-primary-100 rounded-full flex items-center justify-center">
-                <span class="text-sm font-medium">
-                  <svg class="w-5 h-5 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
-                </span>
-              </div>
-              <svg class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': showUserMenu }" fill="none"
-                stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
-
-            <!-- User Dropdown -->
-            <Transition name="slide-fade">
-              <div v-if="showUserMenu"
-                class="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50"
-                style="max-height: calc(100vh - 120px); overflow-y: auto">
-                <div class="px-4 py-3 text-sm text-gray-700 border-b border-gray-100">
-                  <div class="font-semibold truncate text-gray-900">{{ authStore.user?.email }}</div>
-                  <div class="text-xs text-gray-500 mt-0.5">
-                    {{ $t('navigation.accountSettings') }}
-                  </div>
-                </div>
-                <router-link to="/profile"
-                  class="flex items-center space-x-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors duration-150 cursor-pointer"
-                  @click="showUserMenu = false">
-                  <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
-                  <span>{{ $t('navigation.profile') }}</span>
-                </router-link>
-                <router-link to="/orders"
-                  class="flex items-center space-x-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors duration-150 cursor-pointer"
-                  @click="showUserMenu = false">
-                  <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                  </svg>
-                  <span>{{ $t('navigation.orders') }}</span>
-                </router-link>
-                <hr class="my-1 border-gray-100" />
-                <button
-                  class="flex items-center space-x-2.5 w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors duration-150 cursor-pointer"
-                  @click="handleLogout">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                  </svg>
-                  <span>{{ $t('navigation.signOut') }}</span>
-                </button>
-              </div>
-            </Transition>
-          </div>
-        </div>
-
-        <!-- Right side - Mobile -->
-        <div class="md:hidden flex items-center space-x-2">
-          <!-- Mobile Cart Button -->
-          <button class="p-2 text-secondary-600 hover:text-secondary-900 relative transition-smooth"
-            @click="toggleCart">
-            <img src="../assets/shoppingcart.svg" alt="Shopping Cart" class="w-6 h-6" />
-            <Transition name="cart-badge">
-              <div v-if="cartStore.item_count > 0" class="absolute -top-1 -right-1 cart-count-badge mobile-badge">
-                <span class="cart-count-text">
-                  {{ cartStore.item_count > 99 ? '99+' : cartStore.item_count }}
-                </span>
-              </div>
-            </Transition>
-          </button>
-
-          <!-- Mobile menu button -->
-          <button class="p-2 text-secondary-600 hover:text-secondary-900 transition-smooth"
-            :class="{ 'text-primary-600': showMobileMenu }" @click="toggleMobileMenu">
-            <svg class="w-6 h-6 transition-transform duration-300" :class="{ 'rotate-90': showMobileMenu }" fill="none"
-              stroke="currentColor" viewBox="0 0 24 24">
-              <path v-if="!showMobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M4 6h16M4 12h16M4 18h16" />
-              <path v-else stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
-  </nav>
-
-  <!-- Mobile Navigation -->
-  <MobileNavigation :is-open="showMobileMenu" :user-email="authStore.user?.email || undefined"
-    :is-admin="authStore.isAdmin" :show-admin-panel="showAdminPanel" @close="closeMobileMenu"
-    @admin-toggle="handleAdminToggle" @logout="handleMobileLogout" />
-
-  <!-- Cart Drawer -->
-  <CartDrawer :is-open="showCartDrawer" @close="closeCartDrawer" />
-</template>
-
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
-import { useAuthStore } from '../stores/auth';
-import { useCartStore } from '../stores/cart';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import { onClickOutside, onKeyStroke, useMediaQuery } from '@vueuse/core';
+import {
+  ArrowRightStartOnRectangleIcon,
+  Bars3Icon,
+  ChevronDownIcon,
+  ShoppingCartIcon,
+  UserIcon,
+} from '@heroicons/vue/24/outline';
+import { useAuthStore } from '@/stores/auth';
+import { useCartStore } from '@/stores/cart';
 import CartDrawer from './cart/CartDrawer.vue';
 import LanguageSwitcher from './LanguageSwitcher.vue';
 import MobileNavigation from './MobileNavigation.vue';
+import BrandMark from './BrandMark.vue';
+import GlobalSearch from './GlobalSearch.vue';
+import { usePortalLinks } from './portalLinks';
 
-// Define props and emits
-defineProps<{
-  showAdminPanel: boolean;
-}>();
-const emit = defineEmits<{
-  'toggle-admin': [];
-}>();
-
-const authStore = useAuthStore();
-const cartStore = useCartStore();
-
-const showUserMenu = ref(false);
-const showMobileMenu = ref(false);
-const showCartDrawer = ref(false);
-const navRef = ref<HTMLElement | null>(null);
-
-const toggleUserMenu = () => {
-  showUserMenu.value = !showUserMenu.value;
-  showMobileMenu.value = false;
-  showCartDrawer.value = false;
-};
-
-const toggleMobileMenu = () => {
-  showMobileMenu.value = !showMobileMenu.value;
-  showUserMenu.value = false;
-  showCartDrawer.value = false;
-};
-
-const toggleCart = () => {
-  showCartDrawer.value = !showCartDrawer.value;
-  showUserMenu.value = false;
-  showMobileMenu.value = false;
-};
-
-const closeCartDrawer = () => {
-  showCartDrawer.value = false;
-};
-
-const closeMobileMenu = () => {
-  showMobileMenu.value = false;
-};
-
-const handleAdminToggle = () => {
-  closeMobileMenu();
-  emit('toggle-admin');
-};
-
-const handleMobileLogout = async () => {
-  await authStore.logout();
-  closeMobileMenu();
-};
-
-const handleLogout = async () => {
-  await authStore.logout();
-  showUserMenu.value = false;
-};
-
-// Close menus when clicking outside
-const closeMenus = () => {
-  showUserMenu.value = false;
-  showMobileMenu.value = false;
-};
-
-// Improved click-outside handler
-const handleClickOutside = (e: MouseEvent) => {
-  const target = e.target as HTMLElement;
-  if (navRef.value && !navRef.value.contains(target)) {
-    closeMenus();
+const auth = useAuthStore();
+const cart = useCartStore();
+const links = usePortalLinks();
+const route = useRoute();
+const { t } = useI18n();
+const account = ref<HTMLElement>();
+const accountButton = ref<HTMLButtonElement>();
+const cartButton = ref<HTMLButtonElement>();
+const pane = ref<'account' | 'cart' | 'menu' | null>(null);
+const initials = computed(() =>
+  [auth.user?.first_name, auth.user?.last_name]
+    .map((value) => value?.trim().charAt(0))
+    .join('')
+    .toUpperCase()
+);
+const desktop = useMediaQuery('(min-width: 768px)');
+watch(desktop, () => {
+  if (pane.value !== 'cart') pane.value = null;
+});
+watch(
+  () => route.fullPath,
+  () => {
+    pane.value = null;
   }
-};
-
-onMounted(() => {
-  document.addEventListener('click', handleClickOutside);
+);
+onClickOutside(account, () => {
+  if (pane.value === 'account') pane.value = null;
 });
-
-onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside);
+onKeyStroke('Escape', () => {
+  if (pane.value !== 'account') return;
+  pane.value = null;
+  accountButton.value?.focus();
 });
+function leaveAccount(event: FocusEvent) {
+  if (
+    pane.value === 'account' &&
+    event.relatedTarget &&
+    !account.value?.contains(event.relatedTarget as Node)
+  )
+    pane.value = null;
+}
+function closeCart() {
+  if (pane.value !== 'cart') return;
+  pane.value = null;
+  void nextTick(() => cartButton.value?.focus({ preventScroll: true }));
+}
+async function logout() {
+  pane.value = null;
+  await auth.logout();
+}
 </script>
 
-<style scoped>
-/* Active nav link indicator */
-.nav-link.router-link-active,
-.nav-link.router-link-exact-active {
-  color: var(--color-primary-700);
-  background-color: var(--color-primary-50);
-  font-weight: 600;
-}
-
-/* Smooth dropdown animation */
-.slide-fade-enter-active {
-  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.slide-fade-leave-active {
-  transition: all 0.2s cubic-bezier(0.55, 0.085, 0.68, 0.53);
-}
-
-.slide-fade-enter-from {
-  opacity: 0;
-  transform: translateY(-10px) scale(0.95);
-}
-
-.slide-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-10px) scale(0.95);
-}
-
-/* Enhanced hover effects */
-.hover-scale {
-  transition: transform 0.2s ease;
-}
-
-.hover-scale:hover {
-  transform: scale(1.05);
-}
-
-/* Smooth transitions for all interactive elements */
-.transition-smooth {
-  transition: all 0.2s ease;
-}
-
-/* Mobile responsive adjustments */
-@media (max-width: 640px) {
-
-  .slide-fade-enter-from,
-  .slide-fade-leave-to {
-    transform: translateY(-5px) scale(0.98);
-  }
-}
-
-/* Reduced motion support */
-@media (prefers-reduced-motion: reduce) {
-
-  .slide-fade-enter-active,
-  .slide-fade-leave-active,
-  .hover-scale,
-  .transition-smooth {
-    transition: none !important;
-  }
-
-  .slide-fade-enter-from,
-  .slide-fade-leave-to {
-    transform: none !important;
-  }
-
-  .hover-scale:hover {
-    transform: none !important;
-  }
-}
-
-/* Cart badge styling */
-.cart-count-badge {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  border: 2px solid white;
-  border-radius: 50%;
-  min-width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
-  animation: cart-pulse 2s ease-in-out infinite;
-}
-
-.cart-count-text {
-  color: white;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  padding: 0 2px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-/* Cart badge transitions */
-.cart-badge-enter-active {
-  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.cart-badge-leave-active {
-  transition: all 0.3s cubic-bezier(0.55, 0.085, 0.68, 0.53);
-}
-
-.cart-badge-enter-from {
-  opacity: 0;
-  transform: scale(0.3) rotate(180deg);
-}
-
-.cart-badge-leave-to {
-  opacity: 0;
-  transform: scale(0.3) rotate(-180deg);
-}
-
-/* Subtle pulsing animation */
-@keyframes cart-pulse {
-
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
-  }
-
-  50% {
-    transform: scale(1.05);
-    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
-  }
-}
-
-/* Responsive adjustments for cart badge */
-@media (max-width: 640px) {
-  .cart-count-badge {
-    min-width: 18px;
-    height: 18px;
-    border-width: 1.5px;
-  }
-
-  .cart-count-text {
-    font-size: 10px;
-  }
-}
-
-/* Mobile cart badge adjustments */
-.mobile-badge {
-  min-width: 16px;
-  height: 16px;
-  border-width: 1px;
-}
-
-.mobile-badge .cart-count-text {
-  font-size: 9px;
-}
-
-/* Reduced motion support for cart badge */
-@media (prefers-reduced-motion: reduce) {
-  .cart-count-badge {
-    animation: none !important;
-  }
-
-  .cart-badge-enter-active,
-  .cart-badge-leave-active {
-    transition: opacity 0.2s ease !important;
-  }
-
-  .cart-badge-enter-from,
-  .cart-badge-leave-to {
-    transform: none !important;
-  }
-}
-</style>
+<template>
+  <header class="sticky top-0 z-40 border-b border-primary-200 bg-white">
+    <div
+      class="portal-width flex flex-wrap items-center gap-x-1 min-[380px]:gap-x-3 gap-y-1 pb-2.5 md:min-h-[72px] md:flex-nowrap md:gap-x-6 md:py-2 lg:gap-x-10"
+    >
+      <div class="flex h-14 shrink-0 items-center gap-2">
+        <button
+          type="button"
+          :aria-label="t('navigation.menu')"
+          aria-controls="mobile-menu"
+          :aria-expanded="pane === 'menu'"
+          class="-ml-2 grid size-10 place-items-center rounded-lg text-primary-800 hover:bg-primary-50 md:hidden"
+          @click="pane = 'menu'"
+        >
+          <Bars3Icon class="size-6" aria-hidden="true" />
+        </button>
+        <RouterLink
+          to="/"
+          class="flex items-center gap-2 rounded-md"
+          :aria-label="'4Tparts B2B · ' + t('navigation.home')"
+        >
+          <BrandMark />
+        </RouterLink>
+      </div>
+      <GlobalSearch
+        class="order-last w-full min-w-0 md:order-none md:flex-1"
+        :disabled="pane === 'menu' || pane === 'cart'"
+      />
+      <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-3 lg:gap-5">
+        <div class="hidden md:block">
+          <LanguageSwitcher compact />
+        </div>
+        <button
+          ref="cartButton"
+          type="button"
+          class="relative inline-flex min-h-11 min-w-10 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium text-primary-800 hover:bg-primary-50"
+          :aria-label="t('navigation.cart') + ' (' + cart.item_count + ')'"
+          :aria-expanded="pane === 'cart'"
+          aria-haspopup="dialog"
+          @click="pane = 'cart'"
+        >
+          <ShoppingCartIcon class="size-[23px]" aria-hidden="true" />
+          <span class="hidden lg:inline">{{ t('navigation.cart') }}</span>
+          <span
+            v-if="cart.item_count"
+            class="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary-700 px-1 text-[11px] font-semibold tabular-nums text-white lg:static"
+          >
+            {{ cart.item_count > 99 ? '99+' : cart.item_count }}
+          </span>
+        </button>
+        <div ref="account" class="relative" @focusout="leaveAccount">
+          <button
+            ref="accountButton"
+            type="button"
+            class="flex min-h-11 min-w-10 items-center justify-center gap-1 rounded-lg hover:bg-primary-50"
+            :aria-label="t('navigation.account')"
+            aria-controls="account-links"
+            :aria-expanded="pane === 'account'"
+            @click="pane = pane === 'account' ? null : 'account'"
+          >
+            <span
+              class="grid size-[34px] place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-800"
+            >
+              <template v-if="initials">{{ initials }}</template>
+              <UserIcon v-else class="size-5" aria-hidden="true" />
+            </span>
+            <ChevronDownIcon class="hidden size-4 text-secondary-500 sm:block" aria-hidden="true" />
+          </button>
+          <div
+            v-if="pane === 'account'"
+            id="account-links"
+            class="portal-popup right-0 w-72 max-w-[calc(100vw-2rem)]"
+          >
+            <div class="border-b border-secondary-200 px-4 py-3 text-sm">
+              <p class="truncate font-semibold text-secondary-900">
+                {{ auth.user?.company_name || t('navigation.account') }}
+              </p>
+              <p class="truncate text-xs text-secondary-600">{{ auth.user?.email }}</p>
+            </div>
+            <div class="p-1.5">
+              <RouterLink
+                v-for="link in links.filter((item) =>
+                  ['profile', 'orders', 'admin'].includes(item.key)
+                )"
+                :key="link.key"
+                :to="link.to"
+                class="portal-option"
+                @click="pane = null"
+              >
+                <component :is="link.icon" class="size-5" aria-hidden="true" />
+                {{ link.title }}
+              </RouterLink>
+              <button type="button" class="portal-option" @click="logout">
+                <ArrowRightStartOnRectangleIcon class="size-5" aria-hidden="true" />{{
+                  t('navigation.signOut')
+                }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <nav
+      class="hidden bg-primary-800 text-sm text-white md:block"
+      :aria-label="t('navigation.menu')"
+    >
+      <div class="portal-width flex items-center gap-5 lg:gap-8">
+        <RouterLink
+          v-for="link in links.filter((item) => item.key !== 'profile')"
+          :key="link.key"
+          :to="link.to"
+          :class="[
+            link.active
+              ? 'border-white text-white'
+              : 'border-transparent text-primary-100 hover:border-primary-300 hover:text-white',
+            { 'ml-auto': link.key === 'admin' },
+          ]"
+          :aria-current="link.active ? 'page' : undefined"
+          class="flex min-h-11 items-center gap-2 border-b-[3px] pt-[3px] font-medium transition-colors focus-visible:outline-white focus-visible:-outline-offset-4"
+        >
+          <component :is="link.icon" class="size-[18px]" aria-hidden="true" />
+          {{ link.title }}
+        </RouterLink>
+      </div>
+    </nav>
+  </header>
+  <MobileNavigation :is-open="pane === 'menu'" @close="pane = null" @logout="logout" />
+  <CartDrawer :is-open="pane === 'cart'" @close="closeCart" />
+</template>

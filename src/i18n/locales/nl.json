@@ -15,7 +15,7 @@
     "menu": "Menu",
     "account": "Account",
     "settings": "Instellingen",
-    "selectLanguage": "Selecteer Taal"
+    "selectLanguage": "Kies een taal"
   },
   "footer": {
     "company": {
@@ -23,7 +23,7 @@
       "description": "Uw betrouwbare zakenpartner voor groothandelsproducten en -diensten."
     },
     "quickLinks": {
-      "title": "Snelle Links",
+      "title": "Snelle links",
       "home": "Home",
       "products": "Producten",
       "orders": "Bestellingen",
@@ -51,7 +51,7 @@
     "registerButton": "Account aanmaken",
     "or": "of",
     "b2bPlatform": "B2B Platform",
-    "welcomeBack": "Welkom Terug",
+    "welcomeBack": "Welkom terug",
     "signInToB2B": "Log in op uw B2B-account",
     "join4Tparts": "Word lid van 4Tparts",
     "createB2BAccount": "Maak uw B2B-account aan",
@@ -80,21 +80,21 @@
     "emailPlaceholder": "Voer uw e-mailadres in",
     "passwordPlaceholder": "Voer uw wachtwoord in",
     "signingIn": "Inloggen...",
-    "emailRequired": "E-mailadres Vereist",
+    "emailRequired": "E-mailadres vereist",
     "emailRequiredMessage": "Voer eerst uw e-mailadres in om uw wachtwoord opnieuw in te stellen.",
-    "resetEmailSent": "Reset E-mail Verzonden",
+    "resetEmailSent": "Herstelmail verzonden",
     "resetEmailSentMessage": "Instructies voor het opnieuw instellen van uw wachtwoord zijn verzonden naar uw e-mail. Controleer uw e-mail en volg de instructies.",
-    "resetFailed": "Reset Mislukt",
+    "resetFailed": "Wachtwoordherstel mislukt",
     "resetFailedMessage": "Het verzenden van de e-mail voor wachtwoordherstel is mislukt. Probeer het opnieuw of neem contact op met de ondersteuning als het probleem aanhoudt.",
-    "resetYourPassword": "Stel Uw Wachtwoord Opnieuw In",
+    "resetYourPassword": "Stel uw wachtwoord opnieuw in",
     "resetPasswordInstruction": "Voer hieronder uw nieuwe wachtwoord in",
-    "newPassword": "Nieuw Wachtwoord",
+    "newPassword": "Nieuw wachtwoord",
     "newPasswordPlaceholder": "Voer uw nieuwe wachtwoord in",
-    "confirmNewPassword": "Bevestig Nieuw Wachtwoord",
+    "confirmNewPassword": "Bevestig uw nieuwe wachtwoord",
     "passwordTooShort": "Wachtwoord moet minimaal 6 tekens lang zijn",
-    "resetPasswordButton": "Wachtwoord Resetten",
-    "resettingPassword": "Wachtwoord Resetten...",
-    "backToLogin": "Terug naar Login",
+    "resetPasswordButton": "Wachtwoord opnieuw instellen",
+    "resettingPassword": "Wachtwoord instellen…",
+    "backToLogin": "Terug naar inloggen",
     "firstName": "Voornaam",
     "firstNamePlaceholder": "Voornaam",
     "lastName": "Achternaam",
@@ -107,7 +107,7 @@
     "validVat": "Geldig {country} BTW-nummer",
     "vatHint": "Alleen EU BTW-nummers worden geaccepteerd voor B2B-accounts",
     "phone": "Telefoonnummer",
-    "phoneOptional": "(Optioneel)",
+    "phoneOptional": "(optioneel)",
     "phonePlaceholder": "+32 123 45 67 89",
     "address": "Bedrijfsadres",
     "street": "Straat",
@@ -129,7 +129,7 @@
     "error": "Authenticatiefout",
     "loggedOut": "Uitgelogd",
     "loggedOutMessage": "U bent succesvol uitgelogd.",
-    "passwordResetSuccess": "Wachtwoord Succesvol Gereset",
+    "passwordResetSuccess": "Wachtwoord opnieuw ingesteld",
     "passwordResetSuccessMessage": "Uw wachtwoord is succesvol opnieuw ingesteld. U kunt nu inloggen met uw nieuwe wachtwoord.",
     "errors": {
       "invalidCredentials": "Het e-mailadres of wachtwoord dat u heeft ingevoerd is onjuist. Controleer uw gegevens en probeer het opnieuw.",
@@ -160,8 +160,8 @@
       "sort": {
         "newest": "Nieuwste",
         "oldest": "Oudste",
-        "priceLowHigh": "Prijs: Laag naar Hoog",
-        "priceHighLow": "Prijs: Hoog naar Laag",
+        "priceLowHigh": "Prijs van laag naar hoog",
+        "priceHighLow": "Prijs van hoog naar laag",
         "nameAZ": "Naam: A tot Z",
         "nameZA": "Naam: Z tot A"
       },
@@ -188,11 +188,11 @@
     },
     "breadcrumb": {
       "home": "Home",
-      "allProducts": "Alle Producten"
+      "allProducts": "Alle producten"
     },
     "filters": {
       "advanced": "Geavanceerde Filters",
-      "allProducts": "Alle Producten",
+      "allProducts": "Alle producten",
       "category": "Categorie",
       "category_id": "Categorie",
       "availability": "Beschikbaarheid",
@@ -201,7 +201,7 @@
       "clear": "Alles Wissen",
       "availableOnly": "Alleen Beschikbaar",
       "outOfStockOnly": "Alleen Uitverkocht",
-      "all": "Alle Producten",
+      "all": "Alle producten",
       "allCategories": "Alle Categorieën",
       "inStockOnly": "Alleen op Voorraad",
       "in_stockOnly": "Alleen op Voorraad",
@@ -214,8 +214,8 @@
       "quantity": "Aantal",
       "addToCart": "Toevoegen aan winkelwagen",
       "total": "Totaal",
-      "outOfStock": "Niet op Voorraad",
-      "lowStock": "Lage Voorraad ({count} over)",
+      "outOfStock": "Niet op voorraad",
+      "lowStock": "Lage voorraad ({count} over)",
       "quantityError": "Voer een geldig aantal in",
       "minQuantityError": "Minimum aantal is {min}",
       "maxQuantityError": "Maximum aantal is {max}"
@@ -235,31 +235,31 @@
         "weight": "Gewicht",
         "unit": "Eenheid",
         "dimensions": "Afmetingen",
-        "minOrder": "Min. Bestelling",
-        "maxOrder": "Max. Bestelling",
+        "minOrder": "Minimumaantal",
+        "maxOrder": "Maximumaantal",
         "pieces": "stuks"
       }
     },
     "loading": "Producten laden...",
     "empty": {
-      "title": "Geen Producten Gevonden",
+      "title": "Geen producten gevonden",
       "description": "Pas uw zoekopdracht of filters aan om te vinden wat u zoekt.",
-      "clearFilters": "Filters Wissen"
+      "clearFilters": "Filters wissen"
     },
     "card": {
       "addToCart": "Toevoegen aan winkelwagen",
-      "outOfStock": "Niet op Voorraad",
-      "viewDetails": "Bekijk Details",
+      "outOfStock": "Niet op voorraad",
+      "viewDetails": "Bekijk details",
       "perPiece": "per stuk",
       "pieces": "stuks",
       "category": "Categorie",
       "sku": "Artikelnummer",
-      "minOrder": "Min. Bestelling",
+      "minOrder": "Minimumaantal",
       "quantity": "Aantal",
       "adding": "Toevoegen...",
       "comingSoon": "Binnenkort beschikbaar",
       "addedToCart": "Toegevoegd ✓",
-      "accountVerificationRequired": "Accountverificatie Vereist"
+      "accountVerificationRequired": "Accountverificatie vereist"
     },
     "loadMore": "Meer Producten Laden"
   },
@@ -324,19 +324,19 @@
       "inactive": "Inactief",
       "verificationStatus": "Verificatiestatus",
       "verified": "Geverifieerd",
-      "pendingVerification": "Verificatie in Afwachting",
+      "pendingVerification": "In afwachting van verificatie",
       "accountType": "Accounttype",
       "administrator": "Beheerder",
-      "businessCustomer": "Zakelijke Klant",
+      "businessCustomer": "Zakelijke klant",
       "memberSince": "Lid Sinds"
     },
     "actions": {
       "myOrders": {
-        "title": "Mijn Bestellingen",
+        "title": "Mijn bestellingen",
         "description": "Bekijk bestelgeschiedenis en facturen"
       },
       "browseProducts": {
-        "title": "Bekijk Producten",
+        "title": "Bekijk producten",
         "description": "Verken onze productcatalogus"
       },
       "signOut": {
@@ -345,7 +345,7 @@
       }
     },
     "verification": {
-      "title": "Accountverificatie in Afwachting",
+      "title": "Uw account wordt beoordeeld",
       "message": "Uw account is in afwachting van verificatie door ons team. U ontvangt een e-mailbevestiging zodra deze is goedgekeurd."
     }
   },
@@ -379,7 +379,7 @@
       "verificationStatus": "Verificatiestatus",
       "orderingCapability": "Bestelmogelijkheid",
       "administrator": "Beheerder",
-      "businessCustomer": "Zakelijke Klant",
+      "businessCustomer": "Zakelijke klant",
       "verified": "Geverifieerd",
       "pending": "In afwachting",
       "enabled": "Ingeschakeld",
@@ -391,7 +391,7 @@
     "itemCount": "({count} artikelen)",
     "emptyTitle": "Uw winkelwagen is leeg",
     "emptyMessage": "Blader door onze producten en voeg artikelen toe aan uw winkelwagen om te beginnen.",
-    "browseProducts": "Bekijk Producten",
+    "browseProducts": "Bekijk producten",
     "sku": "Artikelnummer: {sku}",
     "perPiece": "per {unit}",
     "summaryTitle": "Besteloverzicht",
@@ -406,7 +406,7 @@
     "checkout": "Doorgaan naar afrekenen",
     "continueShopping": "Verder winkelen",
     "clearCart": "Winkelwagen legen",
-    "minOrderTitle": "Minimale Bestelvereisten",
+    "minOrderTitle": "Minimale bestelhoeveelheid",
     "minOrderMessage": "Sommige artikelen hebben een minimale bestelhoeveelheid. Controleer de afzonderlijke artikelen.",
     "clearCartConfirm": "Weet u zeker dat u uw winkelwagen wilt legen?"
   },
@@ -427,26 +427,26 @@
     "title": "Afrekenen",
     "subtitle": "Voltooi uw B2B-bestelling",
     "quote": {
-      "parcels": "{count} pakketten",
       "loading": "ERPNext berekent je totaal…",
       "country": "Kies je afleverland om het totaal te zien.",
-      "postcode": "Vul je Belgische postcode in om de verzendkosten te berekenen.",
-      "manual": "Voor deze bestelling is een verzendofferte nodig. Neem contact met ons op.",
-      "atCheckout": "Verzending en btw worden bij het afrekenen berekend.",
       "unavailable": "We kunnen de prijs, verzendkosten of voorraad niet bevestigen. Probeer opnieuw.",
       "destination": "Deze testcheckout ondersteunt levering in België.",
-      "retry": "Opnieuw berekenen"
+      "retry": "Opnieuw berekenen",
+      "parcels": "{count} pakketten",
+      "postcode": "Vul je Belgische postcode in om de verzendkosten te berekenen.",
+      "manual": "Voor deze bestelling is een verzendofferte nodig. Neem contact met ons op.",
+      "atCheckout": "Verzending en btw worden bij het afrekenen berekend."
     },
     "emptyCart": {
       "title": "Uw winkelwagen is leeg",
       "message": "Voeg producten toe aan uw winkelwagen voordat u doorgaat naar afrekenen.",
-      "browseProducts": "Bekijk Producten"
+      "browseProducts": "Bekijk producten"
     },
     "shipping": {
       "title": "Verzendinformatie",
       "prefilled": "Vooraf ingevuld vanuit uw profiel",
       "prefilledMessage": "We hebben uw verzendinformatie vooraf ingevuld vanuit uw profiel.",
-      "resetToProfile": "Herstellen naar Profiel",
+      "resetToProfile": "Profielgegevens gebruiken",
       "companyName": "Bedrijfsnaam *",
       "companyPlaceholder": "Uw bedrijfsnaam",
       "contactPerson": "Contactpersoon *",
@@ -460,21 +460,21 @@
       "zip": "Postcode *",
       "zipPlaceholder": "Postcode",
       "country": "Land *",
-      "selectCountry": "Selecteer Land",
+      "selectCountry": "Kies een land",
       "phone": "Telefoonnummer",
       "phonePlaceholder": "Telefoonnummer",
-      "notes": "Bestelnotities (Optioneel)",
+      "notes": "Bestelnotities (optioneel)",
       "notesPlaceholder": "Speciale instructies of notities voor uw bestelling..."
     },
     "summary": {
       "title": "Besteloverzicht",
-      "subtotal": "Subtotaal ({count} artikelen)",
+      "subtotal": "Subtotaal (1 artikel) | Subtotaal ({count} artikelen)",
       "shipping": "Verzending ({weight} kg)",
       "vat": "BTW (21%)",
       "total": "Totaal",
       "invoicePayment": "Betaalverzoek via Stripe",
       "invoiceMessage": "De vervaldatum staat op het betaalverzoek.",
-      "placeOrder": "Plaats Bestelling",
+      "placeOrder": "Bestelling plaatsen",
       "creatingInvoice": "Betaalverzoek voorbereiden…"
     },
     "success": {
@@ -515,7 +515,7 @@
     "error": "Fout bij het laden van bestellingen",
     "noOrders": "Nog geen bestellingen",
     "noOrdersMessage": "Begin met winkelen om uw bestellingen hier te zien.",
-    "browseProducts": "Bekijk Producten",
+    "browseProducts": "Bekijk producten",
     "invoice": "Factuur",
     "orderPlacedOn": "Bestelling geplaatst op",
     "refundedAmount": "Terugbetaald bedrag",
@@ -531,7 +531,7 @@
     "total": "Totaal",
     "shippingAddress": "Verzendadres",
     "orderNotes": "Bestelnotities",
-    "viewInvoice": "Bekijk Factuur",
+    "viewInvoice": "Bekijk factuur",
     "paymentRequest": "Open betaalverzoek",
     "salesInvoicePdf": "Download verkoopfactuur",
     "downloadPdf": "Download PDF",
@@ -550,15 +550,15 @@
     }
   },
   "productDetail": {
-    "productNotFound": "Product Niet Gevonden",
+    "productNotFound": "Product niet gevonden",
     "productNotFoundMessage": "Het product dat u zoekt, bestaat niet of is verwijderd.",
-    "backToProducts": "Terug naar Producten",
+    "backToProducts": "Terug naar producten",
     "sku": "Artikelnummer: {sku}",
     "barcode": "Barcode: {barcode}",
     "partNumber": "Onderdeelnr: {partNumber}",
-    "inStock": "Op Voorraad",
-    "outOfStock": "Niet op Voorraad",
-    "lowStock": "Lage Voorraad ({count} over)",
+    "inStock": "Op voorraad",
+    "outOfStock": "Niet op voorraad",
+    "lowStock": "Lage voorraad ({count} over)",
     "per": "per {unit}",
     "piece": "stuk",
     "pieces": "stuks",
@@ -572,15 +572,15 @@
     "onlyItemsAvailable": "Slechts {count} artikelen beschikbaar in voorraad.",
     "totalPrice": "Totaalprijs",
     "addingToCart": "Toevoegen aan winkelwagen...",
-    "addedToCart": "Toegevoegd aan winkelwagen!",
+    "addedToCart": "Toegevoegd aan winkelwagen",
     "addToCart": "Toevoegen aan winkelwagen",
     "comingSoon": "Binnenkort beschikbaar",
-    "accountVerificationRequired": "Accountverificatie Vereist",
+    "accountVerificationRequired": "Accountverificatie vereist",
     "continueShopping": "Verder winkelen",
-    "viewCart": "Bekijk Winkelwagen"
+    "viewCart": "Bekijk winkelwagen"
   },
   "verificationPending": {
-    "title": "Accountverificatie in Afwachting",
+    "title": "Uw account wordt beoordeeld",
     "subtitle": "Uw B2B-account wordt momenteel beoordeeld en wacht op verificatie.",
     "company": "Bedrijf:",
     "email": "E-mail:",

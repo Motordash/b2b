@@ -1,171 +1,190 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex justify-between items-center">
-      <div>
-        <h2 class="text-2xl font-bold text-gray-900">Category Management</h2>
-        <p class="text-gray-600 mt-1">Manage your product categories</p>
-      </div>
+  <section class="admin-panel" :aria-label="t('management.categories')">
+    <AdminToolbar
+      v-model="searchTerm"
+      :placeholder="t('management.categorySearch')"
+      :active="Boolean(statusFilter)"
+    >
+      <label class="admin-label">
+        {{ t('management.status') }}
+        <select v-model="statusFilter" class="admin-input">
+          <option value="">{{ t('management.allStatuses') }}</option>
+          <option value="active">{{ t('common.status.active') }}</option>
+          <option value="inactive">{{ t('common.status.inactive') }}</option>
+        </select>
+      </label>
       <button
-        class="inline-flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition-colors text-sm font-medium"
-        @click="openModal()">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-        </svg>
-        Add Category
+        v-if="searchTerm || statusFilter"
+        type="button"
+        class="admin-quiet"
+        @click="
+          searchTerm = '';
+          statusFilter = '';
+        "
+      >
+        {{ t('management.clear') }}
       </button>
-    </div>
-
-    <!-- Loading state -->
-    <div v-if="categoryStore.isLoading && !categoryStore.hasCategories" class="text-center py-8">
-      <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
-      <p class="text-gray-500 mt-4">Loading categories...</p>
-    </div>
-
-    <!-- Error state -->
-    <div v-else-if="categoryStore.error" class="bg-red-50 border border-red-200 rounded-lg p-4">
-      <div class="flex items-center">
-        <svg class="w-5 h-5 text-red-500 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        <p class="text-red-800">{{ categoryStore.error }}</p>
-        <button class="ml-auto text-red-600 hover:text-red-700 font-medium" @click="loadCategories">
-          Try Again
+      <template #actions
+        ><button type="button" class="admin-primary" @click="openModal()">
+          <PlusIcon class="size-4" aria-hidden="true" />{{ t('management.newCategory') }}
+        </button></template
+      >
+    </AdminToolbar>
+    <div ref="results" tabindex="-1" class="admin-results" :aria-busy="categoryStore.isLoading">
+      <Pagination
+        v-if="total > pageSize && !categoryStore.error"
+        compact
+        class="admin-page-top"
+        :page="page"
+        :page-size="pageSize"
+        :total="total"
+        :busy="categoryStore.isLoading"
+        @change="goToPage"
+      />
+      <div v-if="categoryStore.isLoading" class="admin-message" role="status">
+        {{ t('categories.loading') }}
+      </div>
+      <div
+        v-else-if="categoryStore.error"
+        role="alert"
+        class="admin-alert m-4 flex flex-wrap items-center justify-between gap-2"
+      >
+        {{ t('categories.error') }}
+        <button type="button" class="admin-btn" @click="loadCategories">
+          {{ t('categories.tryAgain') }}
         </button>
       </div>
-    </div>
-
-    <!-- Search and filters -->
-    <div class="bg-white p-4 rounded-lg border border-gray-200">
-      <div class="flex flex-col sm:flex-row gap-3">
-        <div class="flex-1">
-          <div class="relative">
-            <svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none"
-              stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input v-model="searchTerm" type="text" placeholder="Search categories..."
-              class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" />
-          </div>
-        </div>
-        <select v-model="statusFilter"
-          class="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white"
-          :style="{ backgroundImage: `url('data:image/svg+xml,<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 20 20&quot; fill=&quot;%236b7280&quot;><path fill-rule=&quot;evenodd&quot; d=&quot;M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z&quot; clip-rule=&quot;evenodd&quot;/></svg>')`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.6rem center', backgroundSize: '1rem', paddingRight: '2rem' }">
-          <option value="">All Status</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
+      <div v-else-if="!visible.length" class="admin-message" role="status">
+        {{ t('management.noCategories') }}
       </div>
-    </div>
-
-    <!-- Categories Table -->
-    <div class="bg-white shadow-sm rounded-lg overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200">
-          <thead class="bg-gray-50">
-            <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Category
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Parent
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Display Order
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Products
-              </th>
-              <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
-            <tr v-for="category in filteredCategories" :key="category.id" class="hover:bg-gray-50">
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="flex items-center">
-                  <div>
-                    <div class="text-sm font-medium text-gray-900">
-                      {{ getIndentedName(category) }}
-                    </div>
-                    <div v-if="category.description" class="text-sm text-gray-500">
-                      {{ category.description }}
-                    </div>
-                  </div>
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {{ getParentName(category.parent_id || '') }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {{ category.sort_order }}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <span :class="[
-                  'px-2 py-1 text-xs font-semibold rounded-full',
-                  category.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800',
-                ]">
-                  {{ category.is_active ? 'Active' : 'Inactive' }}
-                </span>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                -
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                <div class="flex items-center justify-end space-x-2">
-                  <button class="text-primary-600 hover:text-primary-800" @click="openModal(category)">
-                    Edit
+      <table v-else class="admin-table" :aria-label="t('management.categories')">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('management.category') }}</th>
+            <th scope="col">{{ t('management.parent') }}</th>
+            <th scope="col">{{ t('management.position') }}</th>
+            <th scope="col">{{ t('management.status') }}</th>
+            <th scope="col" class="text-right">
+              <span class="sr-only">{{ t('management.actions') }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="category in visible" :key="category.id">
+            <th scope="row" class="admin-wide text-left">
+              <div class="flex items-center gap-3">
+                <AdminThumbnail :src="category.image_url" />
+                <div class="min-w-0">
+                  <button
+                    type="button"
+                    class="text-left font-semibold text-secondary-900 hover:underline"
+                    @click="openModal(category)"
+                  >
+                    {{ category.name }}
                   </button>
-                  <button class="text-red-600 hover:text-red-900" @click="deleteCategory(category)">
-                    Delete
-                  </button>
+                  <p
+                    v-if="category.description"
+                    class="mt-0.5 line-clamp-2 max-w-md text-xs font-normal text-secondary-500"
+                  >
+                    {{ category.description }}
+                  </p>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Empty state -->
-      <div v-if="filteredCategories.length === 0 && !categoryStore.isLoading" class="text-center py-12">
-        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-        </svg>
-        <h3 class="mt-2 text-sm font-medium text-gray-900">No categories</h3>
-        <p class="mt-1 text-sm text-gray-500">Get started by creating a new category.</p>
-        <div class="mt-6">
-          <button
-            class="inline-flex items-center gap-2 px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-primary-600 hover:bg-primary-700 transition-colors"
-            @click="openModal()">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Category
-          </button>
-        </div>
-      </div>
+              </div>
+            </th>
+            <td :data-label="t('management.parent')">
+              {{ getParentName(category.parent_id || '') }}
+            </td>
+            <td :data-label="t('management.position')">{{ category.sort_order ?? '—' }}</td>
+            <td>
+              <span
+                class="admin-badge"
+                :class="
+                  category.is_active
+                    ? 'bg-success-50 text-success-700'
+                    : 'bg-secondary-100 text-secondary-600'
+                "
+                >{{
+                  t(category.is_active ? 'common.status.active' : 'common.status.inactive')
+                }}</span
+              >
+            </td>
+            <td class="admin-wide">
+              <div class="admin-row-actions flex flex-wrap items-center justify-end gap-1">
+                <button type="button" class="admin-btn" @click="openModal(category)">
+                  {{ t('common.actions.edit') }}
+                </button>
+                <button
+                  type="button"
+                  class="min-h-10 rounded-lg px-3 py-2 font-medium text-danger-700 hover:bg-danger-50"
+                  @click="
+                    deleting = category;
+                    deleteFailed = false;
+                  "
+                >
+                  {{ t('common.actions.delete') }}
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-
-    <!-- Category Form Modal -->
-    <CategoryFormModal :is-open="isModalOpen" :category="editingCategory" :categories="categoryStore.categories"
-      @close="closeModal" @saved="handleCategorySaved" />
-  </div>
+    <Pagination
+      v-if="!categoryStore.error"
+      class="admin-pagination"
+      :page="page"
+      :page-size="pageSize"
+      :total="total"
+      :page-sizes="pageSizes"
+      :busy="categoryStore.isLoading"
+      @change="goToPage"
+      @size-change="changeSize"
+    />
+    <CategoryFormModal
+      :is-open="isModalOpen"
+      :category="editingCategory"
+      :categories="categoryStore.categories"
+      @close="closeModal"
+      @saved="handleCategorySaved"
+    />
+    <AdminDialog
+      v-if="deleting"
+      compact
+      :busy="busy"
+      :title="t('common.actions.delete')"
+      @close="deleting = null"
+    >
+      <p class="text-sm">{{ t('management.deleteConfirm', { name: deleting.name }) }}</p>
+      <p v-if="deleteFailed" class="admin-alert mt-3" role="alert">
+        {{ t('management.deleteError') }}
+      </p>
+      <template #actions>
+        <button type="button" class="admin-btn" :disabled="busy" @click="deleting = null">
+          {{ t('common.actions.cancel') }}
+        </button>
+        <button type="button" class="admin-danger" :disabled="busy" @click="confirmDelete">
+          {{ t('common.actions.delete') }}
+        </button>
+      </template>
+    </AdminDialog>
+  </section>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { PlusIcon } from '@heroicons/vue/24/outline';
+import Pagination from '../../Pagination.vue';
+import AdminThumbnail from '../AdminThumbnail.vue';
+import AdminToolbar from '../AdminToolbar.vue';
+import AdminDialog from '../AdminDialog.vue';
+import { pageSizes, useLocalPages } from '../listing';
 import { useCategoryStore } from '../../../stores/categories';
 import { useNotificationStore } from '../../../stores/notifications';
 import type { Category } from '../../../types/category';
 import CategoryFormModal from '../CategoryFormModal.vue';
 
+const { t } = useI18n();
 const categoryStore = useCategoryStore();
 const notificationStore = useNotificationStore();
 
@@ -181,7 +200,7 @@ const filteredCategories = computed(() => {
 
   // Apply search filter
   if (searchTerm.value) {
-    const term = searchTerm.value.toLowerCase();
+    const term = searchTerm.value.trim().toLowerCase();
     filtered = filtered.filter(
       (cat) =>
         cat.name.toLowerCase().includes(term) || cat.description?.toLowerCase().includes(term)
@@ -199,19 +218,23 @@ const filteredCategories = computed(() => {
 
 // Methods
 const loadCategories = async () => {
-  await categoryStore.fetchCategories({is_active:false});
+  await categoryStore.fetchCategories({ is_active: false });
 };
 
 const getParentName = (parentId?: string) => {
   if (!parentId) return '-';
   const parent = categoryStore.categories.find((cat) => cat.id === parentId);
-  return parent?.name || 'Unknown';
+  return parent?.name || parentId;
 };
 
-const getIndentedName = (category: Category) => {
-  if (!category.parent_id) return category.name;
-  return `└ ${category.name}`;
-};
+const { page, pageSize, visible, total, goToPage, changeSize } = useLocalPages(filteredCategories, [
+  searchTerm,
+  statusFilter,
+]);
+
+const deleting = ref<Category | null>(null);
+const busy = ref(false);
+const deleteFailed = ref(false);
 
 const openModal = (category?: Category) => {
   editingCategory.value = category || null;
@@ -224,36 +247,26 @@ const closeModal = () => {
 };
 
 const handleCategorySaved = () => {
+  const editing = !!editingCategory.value;
   closeModal();
-  loadCategories(); // Refresh the list
-  notificationStore.success(
-    editingCategory.value ? 'Category updated' : 'Category created',
-    editingCategory.value
-      ? 'The category was successfully updated'
-      : 'The category was successfully created'
-  );
+  void loadCategories();
+  notificationStore.success(t(editing ? 'management.updated' : 'management.created'));
 };
 
-const deleteCategory = async (category: Category) => {
-  if (
-    !confirm(`Are you sure you want to delete "${category.name}"? This action cannot be undone.`)
-  ) {
-    return;
-  }
-
+async function confirmDelete() {
+  if (!deleting.value || busy.value) return;
+  busy.value = true;
+  deleteFailed.value = false;
   try {
-    await categoryStore.deleteCategory(category.id);
-    notificationStore.success('Category deleted', 'The category was successfully deleted');
-  } catch (error: any) {
-    notificationStore.error(
-      'Failed to delete category',
-      error.message || 'An error occurred while deleting the category'
-    );
+    await categoryStore.deleteCategory(deleting.value.id);
+    deleting.value = null;
+    notificationStore.success(t('management.removed'));
+  } catch {
+    deleteFailed.value = true;
+  } finally {
+    busy.value = false;
   }
-};
+}
 
-// Load categories on mount
-onMounted(() => {
-  loadCategories();
-});
+onMounted(loadCategories);
 </script>

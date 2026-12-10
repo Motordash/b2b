@@ -1,0 +1,23 @@
+import gateway from './index.js';
+
+const sessions = new Set(['/auth/login','/auth/validate','/auth/refresh','/auth/logout']);
+const held = () => Response.json({code:'checkout/maintenance',message:'Bestellen en wijzigingen opslaan zijn tijdelijk uitgeschakeld.'},
+  {status:503, headers:{'Cache-Control':'no-store'}});
+
+export default {
+  async fetch(request,env,ctx) {
+    const path = new URL(request.url).pathname;
+    if (path === '/health' && request.method === 'GET') return gateway.fetch(request,env,ctx);
+    if (!env.PORTAL_PROXY_KEY || request.headers.get('X-Portal-Proxy') !== env.PORTAL_PROXY_KEY) return held();
+    const headers = new Headers(request.headers);
+    headers.delete('X-Portal-Proxy');
+    headers.delete('Cookie');
+    if (env.PORTAL_STAGE !== 'erp' || env.ERP_CHECKOUT_LIVE_ENABLED !== 'true') {
+      // Never accept a legacy checkout or mutate the legacy catalogue during the switchover.
+      const session = request.method === 'POST' && sessions.has(path);
+      const read = request.method === 'GET' && /^\/(?:api\/(?:products|categories|invoices)|admin\/(?:users|invoices))(?:\/[a-zA-Z0-9_.-]+)*$/.test(path);
+      if (env.PORTAL_STAGE !== 'preview' || env.ERP_CHECKOUT_LIVE_ENABLED !== 'false' || !(session || read)) return held();
+    }
+    return gateway.fetch(new Request(request,{headers}),env,ctx);
+  }
+};

@@ -1,0 +1,126 @@
+@reference "../../style.css";
+
+.management {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.management .admin-panel {
+  @apply min-w-0 rounded-xl border border-secondary-200 bg-white;
+}
+.management .admin-toolbar {
+  @apply flex min-w-0 flex-col gap-3 border-b border-secondary-200 p-4 sm:flex-row sm:flex-wrap sm:items-end;
+}
+.management .admin-label {
+  @apply grid min-w-0 gap-1.5 text-sm font-medium text-secondary-700;
+}
+.management .admin-input {
+  @apply block min-h-10 w-full min-w-0 rounded-lg border border-secondary-300 bg-white px-3 py-2 text-sm font-normal text-secondary-900 placeholder:text-secondary-500 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 disabled:bg-secondary-50;
+}
+.management .admin-btn,
+.management .admin-primary,
+.management .admin-danger,
+.management .admin-quiet {
+  @apply inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+.management .admin-primary {
+  @apply border-primary-700 bg-primary-700 text-white enabled:hover:bg-primary-800;
+}
+.management .admin-btn {
+  @apply border-secondary-300 bg-white text-primary-700 hover:bg-primary-50;
+}
+.management .admin-danger {
+  @apply border-danger-600 bg-danger-600 text-white enabled:hover:bg-danger-700;
+}
+.management .admin-quiet {
+  @apply border-transparent text-primary-700 hover:bg-primary-50;
+}
+.management .admin-table {
+  @apply w-full text-left text-sm text-secondary-700;
+}
+.management .admin-table thead {
+  @apply border-b border-secondary-200 bg-secondary-50 text-xs text-secondary-600;
+}
+.management .admin-table :is(th, td) {
+  @apply px-4 py-3;
+}
+.management .admin-table thead th {
+  @apply font-semibold;
+}
+.management .admin-table tbody tr {
+  @apply border-b border-secondary-100 last:border-0 hover:bg-secondary-50/70;
+}
+.management .admin-message {
+  @apply p-6 text-center text-sm text-secondary-600;
+}
+.management .admin-alert {
+  @apply rounded-lg border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-800;
+}
+.management .admin-note {
+  @apply rounded-lg border border-success-100 bg-success-50 px-4 py-3 text-sm text-success-800;
+}
+.management .admin-badge {
+  @apply inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+}
+.management .admin-pagination {
+  @apply border-t border-secondary-200 px-3 py-3 sm:px-4;
+}
+.management .admin-page-top {
+  @apply border-b border-secondary-200 px-3 py-2 sm:px-4;
+}
+.management .admin-table .admin-badge {
+  overflow-wrap: normal;
+}
+@media (min-width: 48rem) {
+  .management .admin-table thead th {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 64rem) {
+  .management .admin-row-actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .management .admin-table .admin-badge {
+    white-space: nowrap;
+  }
+}
+.management .admin-results {
+  scroll-margin-top: 8rem;
+}
+.management .admin-results:focus {
+  outline: none;
+}
+@media (max-width: 47.999rem) {
+  .management .admin-table {
+    @apply block;
+  }
+  .management .admin-table thead {
+    @apply sr-only;
+  }
+  .management .admin-table tbody {
+    @apply block;
+  }
+  .management .admin-table tbody tr {
+    @apply grid grid-cols-2 items-start gap-3 p-4;
+  }
+  .management .admin-table tbody :is(th, td) {
+    @apply min-w-0 p-0;
+  }
+  .management .admin-table tbody [data-label]::before {
+    content: attr(data-label);
+    @apply mb-1 block text-xs font-medium text-secondary-500;
+  }
+  .management .admin-table tbody .admin-wide {
+    @apply col-span-2;
+  }
+  .management .admin-input {
+    font-size: 1rem;
+  }
+}
+html:has(dialog.admin-dialog[open]) {
+  overflow: hidden;
+}
+dialog.admin-dialog::backdrop {
+  background: rgb(15 23 42 / 0.46);
+}

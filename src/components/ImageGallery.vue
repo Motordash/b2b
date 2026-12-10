@@ -1,214 +1,185 @@
-<template>
-  <div class="space-y-2 sm:space-y-3 lg:space-y-4">
-    <!-- Main Image Display -->
-    <div class="relative aspect-square bg-gray-100 rounded-lg sm:rounded-xl overflow-hidden shadow-md sm:shadow-lg">
-      <img v-if="currentImage" :src="currentImage" :alt="alt || $t('imageGallery.productImage')"
-        class="w-full h-full object-cover" @error="handleImageError" />
-      <div v-else class="w-full h-full flex items-center justify-center bg-gray-200">
-        <svg class="w-12 h-12 sm:w-16 sm:h-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      </div>
-
-      <!-- Zoom Icon -->
-      <button v-if="currentImage && allowZoom"
-        class="absolute top-2 right-2 sm:top-4 sm:right-4 bg-black bg-opacity-50 text-white p-1.5 sm:p-2 rounded-full hover:bg-opacity-70 transition-all"
-        @click="openLightbox">
-        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
-      </button>
-
-      <!-- Navigation Arrows (if multiple images) -->
-      <template v-if="images.length > 1">
-        <button
-          class="absolute left-2 sm:left-4 top-1/2 transform -translate-y-1/2 bg-black bg-opacity-50 text-white p-1.5 sm:p-2 rounded-full hover:bg-opacity-70 transition-all"
-          @click="previousImage">
-          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <button
-          class="absolute right-2 sm:right-4 top-1/2 transform -translate-y-1/2 bg-black bg-opacity-50 text-white p-1.5 sm:p-2 rounded-full hover:bg-opacity-70 transition-all"
-          @click="nextImage">
-          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      </template>
-
-      <!-- Image Indicator -->
-      <div v-if="images.length > 1"
-        class="absolute bottom-2 sm:bottom-4 left-1/2 transform -translate-x-1/2 bg-black bg-opacity-50 text-white px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs sm:text-sm">
-        {{ currentImageIndex + 1 }} / {{ images.length }}
-      </div>
-    </div>
-
-    <!-- Thumbnail Grid -->
-    <div v-if="images.length > 1 && showThumbnails"
-      class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-1.5 sm:gap-2">
-      <button v-for="(image, index) in images" :key="index"
-        class="aspect-square rounded-md sm:rounded-lg overflow-hidden border transition-all sm:border-2" :class="[
-          index === currentImageIndex
-            ? 'border-primary-500 ring-1 ring-primary-200 sm:ring-2'
-            : 'border-gray-200 hover:border-gray-300',
-        ]" @click="setCurrentImage(index)">
-        <img :src="image" :alt="$t('imageGallery.thumbnail', { index: index + 1 })" class="w-full h-full object-cover"
-          @error="handleImageError" />
-      </button>
-    </div>
-
-    <!-- Lightbox Modal -->
-    <Teleport to="body">
-      <div v-if="showLightbox" class="fixed inset-0 z-50 bg-black bg-opacity-90 flex items-center justify-center p-4"
-        @click="closeLightbox">
-        <div class="relative max-w-7xl max-h-full">
-          <img v-if="currentImage" :src="currentImage" :alt="alt || $t('imageGallery.productImage')"
-            class="max-w-full max-h-full object-contain" @click.stop />
-
-          <!-- Close Button -->
-          <button
-            class="absolute top-4 right-4 bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-70 transition-all"
-            @click="closeLightbox">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-
-          <!-- Navigation in Lightbox -->
-          <template v-if="images.length > 1">
-            <button
-              class="absolute left-4 top-1/2 transform -translate-y-1/2 bg-black bg-opacity-50 text-white p-3 rounded-full hover:bg-opacity-70 transition-all"
-              @click.stop="previousImage">
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <button
-              class="absolute right-4 top-1/2 transform -translate-y-1/2 bg-black bg-opacity-50 text-white p-3 rounded-full hover:bg-opacity-70 transition-all"
-              @click.stop="nextImage">
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </template>
-        </div>
-      </div>
-    </Teleport>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MagnifyingGlassPlusIcon,
+  PhotoIcon,
+  XMarkIcon,
+} from '@heroicons/vue/24/outline';
 
-interface Props {
-  images: string[];
-  alt?: string;
-  showThumbnails?: boolean;
-  allowZoom?: boolean;
-  initialIndex?: number;
-}
+const props = withDefaults(
+  defineProps<{
+    images: string[];
+    alt?: string;
+    showThumbnails?: boolean;
+    allowZoom?: boolean;
+    initialIndex?: number;
+  }>(),
+  { alt: '', showThumbnails: true, allowZoom: true, initialIndex: 0 }
+);
 
-const props = withDefaults(defineProps<Props>(), {
-  images: () => [],
-  alt: '',
-  showThumbnails: true,
-  allowZoom: true,
-  initialIndex: 0,
-});
+const failed = ref(new Set<string>());
+const images = computed(() => [
+  ...new Set(props.images.filter((url) => url && !failed.value.has(url))),
+]);
+const index = ref(0);
+const selected = computed(() => images.value[index.value]);
+const dialog = ref<HTMLDialogElement>();
 
-const currentImageIndex = ref(props.initialIndex);
-const showLightbox = ref(false);
-
-const currentImage = computed(() => {
-  return props.images[currentImageIndex.value] || null;
-});
-
-// Watch for changes in images array
 watch(
-  () => props.images,
-  (newImages) => {
-    if (newImages.length === 0) {
-      currentImageIndex.value = 0;
-    } else if (currentImageIndex.value >= newImages.length) {
-      currentImageIndex.value = newImages.length - 1;
-    }
+  () => [props.images, props.initialIndex],
+  () => {
+    failed.value.clear();
+    index.value = Math.max(0, Math.min(props.initialIndex, images.value.length - 1));
   },
   { immediate: true }
 );
 
-// Watch for changes in initialIndex
-watch(
-  () => props.initialIndex,
-  (newIndex) => {
-    if (newIndex >= 0 && newIndex < props.images.length) {
-      currentImageIndex.value = newIndex;
-    }
-  }
-);
+function move(distance: number) {
+  if (images.value.length)
+    index.value = (index.value + distance + images.value.length) % images.value.length;
+}
 
-const setCurrentImage = (index: number) => {
-  if (index >= 0 && index < props.images.length) {
-    currentImageIndex.value = index;
-  }
-};
-
-const nextImage = () => {
-  if (props.images.length > 1) {
-    currentImageIndex.value = (currentImageIndex.value + 1) % props.images.length;
-  }
-};
-
-const previousImage = () => {
-  if (props.images.length > 1) {
-    currentImageIndex.value =
-      currentImageIndex.value === 0 ? props.images.length - 1 : currentImageIndex.value - 1;
-  }
-};
-
-const openLightbox = () => {
-  showLightbox.value = true;
-  document.body.style.overflow = 'hidden';
-};
-
-const closeLightbox = () => {
-  showLightbox.value = false;
-  document.body.style.overflow = '';
-};
-
-const handleImageError = (event: Event) => {
-  const target = event.target as HTMLImageElement;
-  target.style.display = 'none';
-};
-
-// Handle keyboard navigation
-const handleKeydown = (event: KeyboardEvent) => {
-  if (!showLightbox.value) return;
-
-  switch (event.key) {
-    case 'Escape':
-      closeLightbox();
-      break;
-    case 'ArrowLeft':
-      previousImage();
-      break;
-    case 'ArrowRight':
-      nextImage();
-      break;
-  }
-};
-
-// Add keyboard event listener when component mounts
-import { onMounted, onUnmounted } from 'vue';
-
-onMounted(() => {
-  document.addEventListener('keydown', handleKeydown);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeydown);
-  document.body.style.overflow = ''; // Clean up in case lightbox was open
-});
+function onFailure(url: string) {
+  const current = selected.value;
+  failed.value.add(url);
+  const kept = current ? images.value.indexOf(current) : -1;
+  index.value = kept >= 0 ? kept : Math.max(0, Math.min(index.value, images.value.length - 1));
+  if (!images.value.length) dialog.value?.close();
+}
 </script>
+
+<template>
+  <div class="min-w-0">
+    <div
+      class="relative grid h-[clamp(14rem,58vw,27rem)] place-items-center rounded-xl border border-secondary-200 bg-white p-4"
+    >
+      <PhotoIcon
+        v-if="!selected"
+        class="size-16 text-secondary-300"
+        :aria-label="$t('imageGallery.productImage')"
+      />
+      <button
+        v-else
+        type="button"
+        class="absolute inset-3 rounded-lg"
+        :class="{ 'cursor-zoom-in': allowZoom }"
+        :aria-label="allowZoom ? $t('catalog.zoom') : alt"
+        :disabled="!allowZoom"
+        @click="dialog?.showModal()"
+      >
+        <img
+          :key="selected"
+          :src="selected"
+          :alt="alt || $t('imageGallery.productImage')"
+          class="size-full object-contain"
+          @error="onFailure(($event.target as HTMLImageElement).getAttribute('src') || '')"
+        />
+        <span
+          v-if="allowZoom"
+          class="absolute right-0 top-0 grid size-10 place-items-center rounded-lg border border-secondary-200 bg-white/95 text-primary-700"
+        >
+          <MagnifyingGlassPlusIcon class="size-5" aria-hidden="true" />
+        </span>
+      </button>
+      <template v-if="images.length > 1">
+        <button
+          type="button"
+          class="image-button left-2"
+          :aria-label="$t('catalog.previousImage')"
+          @click="move(-1)"
+        >
+          <ChevronLeftIcon aria-hidden="true" class="size-5" />
+        </button>
+        <button
+          type="button"
+          class="image-button right-2"
+          :aria-label="$t('catalog.nextImage')"
+          @click="move(1)"
+        >
+          <ChevronRightIcon aria-hidden="true" class="size-5" />
+        </button>
+      </template>
+    </div>
+
+    <div v-if="images.length > 1 && showThumbnails" class="mt-3 flex flex-wrap gap-2">
+      <button
+        v-for="(image, i) in images"
+        :key="image"
+        type="button"
+        class="size-16 rounded-lg border bg-white p-1"
+        :class="
+          index === i
+            ? 'border-primary-600 ring-1 ring-primary-600'
+            : 'border-secondary-200 hover:border-primary-400'
+        "
+        :aria-pressed="index === i"
+        @click="index = i"
+      >
+        <img
+          :src="image"
+          :alt="$t('imageGallery.thumbnail', { index: i + 1 })"
+          class="size-full object-contain"
+          loading="lazy"
+          @error="onFailure(image)"
+        />
+      </button>
+    </div>
+
+    <dialog
+      ref="dialog"
+      class="product-zoom fixed inset-0 m-auto w-[min(94vw,72rem)] max-w-none rounded-xl border-0 bg-white p-0 backdrop:bg-secondary-900/80"
+      :aria-label="alt || $t('imageGallery.productImage')"
+      @click.self="dialog?.close()"
+      @keydown.left.prevent="move(-1)"
+      @keydown.right.prevent="move(1)"
+    >
+      <div class="relative flex h-[85dvh] items-center justify-center p-4">
+        <img v-if="selected" :src="selected" :alt="alt" class="size-full object-contain" />
+        <button
+          type="button"
+          class="image-button right-3 top-3"
+          :aria-label="$t('portal.close')"
+          autofocus
+          @click="dialog?.close()"
+        >
+          <XMarkIcon aria-hidden="true" class="size-6" />
+        </button>
+        <template v-if="images.length > 1">
+          <button
+            type="button"
+            class="image-button left-3"
+            :aria-label="$t('catalog.previousImage')"
+            @click="move(-1)"
+          >
+            <ChevronLeftIcon aria-hidden="true" class="size-5" />
+          </button>
+          <button
+            type="button"
+            class="image-button right-3"
+            :aria-label="$t('catalog.nextImage')"
+            @click="move(1)"
+          >
+            <ChevronRightIcon aria-hidden="true" class="size-5" />
+          </button>
+          <span
+            class="absolute bottom-3 rounded-full bg-secondary-900/80 px-3 py-1 text-sm tabular-nums text-white"
+            aria-live="polite"
+            >{{ index + 1 }} / {{ images.length }}</span
+          >
+        </template>
+      </div>
+    </dialog>
+  </div>
+</template>
+
+<style scoped>
+@reference '../style.css';
+.image-button {
+  @apply absolute grid size-11 place-items-center rounded-lg border border-secondary-200 bg-white/95 text-primary-700 shadow-sm hover:bg-primary-50;
+}
+:global(html:has(dialog.product-zoom[open])) {
+  overflow: hidden;
+}
+</style>

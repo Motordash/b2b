@@ -1,73 +1,124 @@
 <template>
-  <div class="bg-white rounded-lg border border-gray-200">
+  <div class="admin-panel mx-auto max-w-5xl">
     <div class="px-4 py-4 sm:px-6 border-b border-gray-200">
       <h2 class="text-lg font-semibold text-gray-900">
-        {{ isEditing ? 'Edit Product' : 'Add Product' }}
+        {{ t(isEditing ? 'management.editProduct' : 'management.newProduct') }}
       </h2>
     </div>
 
     <form class="divide-y divide-gray-200" @submit.prevent="submitForm" @keydown.enter.prevent>
       <!-- Images -->
       <div class="px-4 py-5 sm:px-6">
-        <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Images</h3>
-        <div v-if="isEditing && originalImages.length > 0 && !imagesModified"
-          class="mb-3 p-2.5 bg-primary-50 border border-primary-200 rounded-lg text-sm text-primary-800">
-          📷 {{ originalImages.length }} existing image(s). Images will be preserved unless you modify them.
+        <div
+          v-if="isEditing && originalImages.length > 0 && !imagesModified"
+          class="mb-3 p-2.5 bg-primary-50 border border-primary-200 rounded-lg text-sm text-primary-800"
+        >
+          {{ t('management.imagesKept') }}
         </div>
-        <div v-if="imagesModified"
-          class="mb-3 p-2.5 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
-          ⚠️ Images have been modified. The new image set will be saved.
+        <div
+          v-if="imagesModified"
+          class="mb-3 p-2.5 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800"
+        >
+          {{ t('management.imagesChanged') }}
         </div>
-        <ImageUpload v-model="form.images" :max-images="8" :max-file-size="10" />
+        <ImageUpload
+          v-model="form.images"
+          :max-images="8"
+          :max-file-size="10"
+          @uploading="uploading = $event"
+        />
       </div>
 
       <!-- Basic Information -->
       <div class="px-4 py-5 sm:px-6">
-        <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Basic Information</h3>
+        <h3 class="mb-4 text-base font-semibold text-secondary-900">
+          {{ t('management.information') }}
+        </h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Name -->
           <div class="md:col-span-2">
-            <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
-            <input id="name" v-model="form.name" type="text" required
+            <label for="name" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.productName')
+            }}</label>
+            <input
+              id="name"
+              v-model="form.name"
+              type="text"
+              required
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="Enter product name" />
+              :placeholder="t('management.productName')"
+            />
           </div>
 
           <!-- Description -->
           <div class="md:col-span-2">
-            <label for="description" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+            <span id="description-label" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.description')
+            }}</span>
             <div class="border border-gray-300 rounded-lg overflow-hidden">
               <div class="bg-gray-50 px-2 py-1.5 border-b border-gray-300 flex gap-1">
-                <button type="button"
-                  class="px-2 py-1 text-sm border border-gray-300 rounded bg-white hover:bg-gray-100" title="Bold"
-                  @click="formatText('bold')">
+                <button
+                  type="button"
+                  class="px-2 py-1 text-sm border border-gray-300 rounded bg-white hover:bg-gray-100"
+                  :title="t('management.bold')"
+                  :aria-label="t('management.bold')"
+                  @click="formatText('bold')"
+                >
                   <strong>B</strong>
                 </button>
-                <button type="button"
-                  class="px-2 py-1 text-sm border border-gray-300 rounded bg-white hover:bg-gray-100" title="Italic"
-                  @click="formatText('italic')">
+                <button
+                  type="button"
+                  class="px-2 py-1 text-sm border border-gray-300 rounded bg-white hover:bg-gray-100"
+                  :title="t('management.italic')"
+                  :aria-label="t('management.italic')"
+                  @click="formatText('italic')"
+                >
                   <em>I</em>
                 </button>
-                <button type="button"
-                  class="px-2 py-1 text-sm border border-gray-300 rounded bg-white hover:bg-gray-100" title="Underline"
-                  @click="formatText('underline')">
+                <button
+                  type="button"
+                  class="px-2 py-1 text-sm border border-gray-300 rounded bg-white hover:bg-gray-100"
+                  :title="t('management.underline')"
+                  :aria-label="t('management.underline')"
+                  @click="formatText('underline')"
+                >
                   <u>U</u>
                 </button>
               </div>
-              <div ref="descriptionEditor" contenteditable="true"
+              <div
+                ref="descriptionEditor"
+                role="textbox"
+                aria-labelledby="description-label"
+                aria-multiline="true"
+                contenteditable="true"
                 class="w-full px-3 py-2 min-h-[80px] text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                placeholder="Enter product description" style="white-space: pre-wrap" @input="onDescriptionChange"
-                @blur="onDescriptionChange" @focus="onEditorFocus" @keydown.enter.stop></div>
+                :placeholder="t('management.description')"
+                style="white-space: pre-wrap"
+                @input="onDescriptionChange"
+                @blur="onDescriptionChange"
+                @focus="onEditorFocus"
+                @keydown.enter.stop
+              ></div>
             </div>
           </div>
 
           <!-- Category -->
           <div>
-            <label for="categoryId" class="block text-sm font-medium text-gray-700 mb-1">Category</label>
-            <select id="category" v-model="form.category_id" required
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-              <option value="">Select category</option>
-              <option v-for="category in availableCategories" :key="category.id" :value="category.id">
+            <label for="category" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.category')
+            }}</label>
+            <select
+              id="category"
+              v-model="form.category_id"
+              required
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            >
+              <option value="">{{ t('management.selectCategory') }}</option>
+              <option
+                v-for="category in availableCategories"
+                :key="category.id"
+                :value="category.id"
+              >
                 {{ getIndentedCategoryName(category) }}
               </option>
             </select>
@@ -75,46 +126,82 @@
 
           <!-- Brand -->
           <div>
-            <label for="brand" class="block text-sm font-medium text-gray-700 mb-1">Brand</label>
-            <input id="brand" v-model="form.brand" type="text"
+            <label for="brand" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.brand')
+            }}</label>
+            <input
+              id="brand"
+              v-model="form.brand"
+              type="text"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="Enter brand name" />
+              :placeholder="t('management.brand')"
+            />
           </div>
           <!-- Shopify Product ID -->
           <div v-if="!props.erpManagedStock">
-            <label for="shopifyProductId" class="block text-sm font-medium text-gray-700 mb-1">Shopify Product
-              ID</label>
-            <input id="shopifyProductId" v-model="form.shopify_product_id" type="text"
+            <label for="shopifyProductId" class="block text-sm font-medium text-gray-700 mb-1"
+              >Shopify Product ID</label
+            >
+            <input
+              id="shopifyProductId"
+              v-model="form.shopify_product_id"
+              type="text"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="Shopify Product ID" />
+              placeholder="Shopify Product ID"
+            />
           </div>
 
           <!-- Shopify Product Search -->
-          <div v-if="!props.erpManagedStock" class="md:col-span-2 border border-gray-200 bg-gray-50 rounded-lg p-4">
+          <div
+            v-if="!props.erpManagedStock"
+            class="md:col-span-2 border border-gray-200 bg-gray-50 rounded-lg p-4"
+          >
             <h4 class="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
-              <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              <svg
+                class="w-4 h-4 text-gray-500"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                />
               </svg>
-              Shopify Product Search
+              {{ t('management.shopifySearch') }}
             </h4>
 
             <!-- Search Input -->
             <div class="mb-3 flex flex-col sm:flex-row gap-2">
-              <input v-model="shopifySearchQuery" type="text" placeholder="Search by name, variant ID, or SKU..."
-                class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                @keyup.enter="searchShopifyProducts" />
-              <button type="button" :disabled="shopifySearchLoading"
+              <input
+                v-model="shopifySearchQuery"
+                type="text"
+                :placeholder="t('management.shopifyQuery')"
+                :aria-label="t('management.shopifyQuery')"
+                class="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                @keyup.enter="searchShopifyProducts"
+              />
+              <button
+                type="button"
+                :disabled="shopifySearchLoading"
                 class="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 text-sm font-medium transition-colors whitespace-nowrap"
-                @click="searchShopifyProducts">
-                {{ shopifySearchLoading ? 'Searching...' : 'Search Shopify' }}
+                @click="searchShopifyProducts"
+              >
+                {{
+                  t(shopifySearchLoading ? 'common.actions.loading' : 'management.shopifySearch')
+                }}
               </button>
             </div>
 
             <!-- Search Results -->
             <div v-if="shopifySearchResults.length > 0" class="max-h-60 overflow-y-auto space-y-2">
-              <div v-for="variant in shopifySearchResults" :key="variant.id"
-                class="p-3 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition">
+              <div
+                v-for="variant in shopifySearchResults"
+                :key="variant.id"
+                class="p-3 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition"
+              >
                 <div class="font-semibold text-sm text-gray-900">{{ variant.title }}</div>
                 <div class="text-xs text-gray-600 mt-1">
                   <span class="font-mono">Variant ID:</span> {{ extractShopifyId(variant.id) }}
@@ -125,44 +212,65 @@
                 </div>
                 <div class="text-xs text-gray-600">
                   <span class="font-mono">SKU:</span> {{ variant.sku || 'N/A' }} |
-                  <span class="font-mono">Total Stock:</span> {{ variant.inventoryQuantity }}
+                  <span class="font-mono">{{ t('management.totalStock') }}</span>
+                  {{ variant.inventoryQuantity }}
                 </div>
 
                 <!-- Multiple Locations Display -->
-                <div v-if="variant.inventoryLevels && variant.inventoryLevels.length > 0" class="mt-2 space-y-1">
-                  <div class="text-xs font-semibold text-gray-700">Available Locations:</div>
-                  <button v-for="location in variant.inventoryLevels" :key="location.locationId" type="button"
+                <div
+                  v-if="variant.inventoryLevels && variant.inventoryLevels.length > 0"
+                  class="mt-2 space-y-1"
+                >
+                  <div class="text-xs font-semibold text-gray-700">
+                    {{ t('management.locations') }}
+                  </div>
+                  <button
+                    v-for="location in variant.inventoryLevels"
+                    :key="location.locationId"
+                    type="button"
                     class="w-full text-left px-2 py-1.5 bg-primary-50 border border-primary-200 rounded-lg text-xs hover:bg-primary-100 transition"
-                    @click="selectShopifyVariantWithLocation(variant, location)">
+                    @click="selectShopifyVariantWithLocation(variant, location)"
+                  >
                     <div class="flex justify-between items-center">
                       <span class="font-medium">{{ location.locationName }}</span>
-                      <span class="text-primary-700 font-semibold">{{ location.available }} units</span>
+                      <span class="text-primary-700 font-semibold"
+                        >{{ location.available }} {{ t('management.units') }}</span
+                      >
                     </div>
-                    <div class="text-gray-500 text-[10px] font-mono">ID: {{ extractShopifyId(location.locationId) }}
+                    <div class="text-gray-500 text-[10px] font-mono">
+                      ID: {{ extractShopifyId(location.locationId) }}
                     </div>
                   </button>
                 </div>
 
                 <!-- Fallback if no locations -->
                 <div v-else class="mt-2">
-                  <button type="button"
+                  <button
+                    type="button"
                     class="w-full px-2 py-1.5 bg-yellow-50 border border-yellow-300 rounded text-xs text-yellow-800"
-                    @click="selectShopifyVariant(variant)">
-                    ⚠️ No locations found - Link anyway (manual location setup required)
+                    @click="selectShopifyVariant(variant)"
+                  >
+                    {{ t('management.noLocations') }}
                   </button>
                 </div>
               </div>
             </div>
 
             <!-- Selected Variant Info -->
-            <div v-if="form.shopify_variant_id"
-              class="mt-3 p-2 bg-green-100 border border-green-300 rounded text-sm relative">
-              <button type="button"
+            <div
+              v-if="form.shopify_variant_id"
+              class="mt-3 p-2 bg-green-100 border border-green-300 rounded text-sm relative"
+            >
+              <button
+                type="button"
                 class="absolute top-2 right-2 w-6 h-6 flex items-center justify-center bg-red-500 text-white rounded-full hover:bg-red-600 transition"
-                title="Delink Shopify Product" @click="delinkShopifyProduct">
+                :title="t('management.unlink')"
+                :aria-label="t('management.unlink')"
+                @click="delinkShopifyProduct"
+              >
                 ✕
               </button>
-              <div class="font-semibold text-green-900">✅ Linked to Shopify</div>
+              <div class="font-semibold text-green-900">{{ t('management.shopifyLinked') }}</div>
               <div class="text-xs text-green-700 mt-1">
                 Variant ID: {{ form.shopify_variant_id }}
               </div>
@@ -172,215 +280,378 @@
               <div v-if="form.shopify_location_id" class="text-xs text-green-700">
                 Location ID: {{ form.shopify_location_id }}
               </div>
-              <div v-if="!form.shopify_location_id" class="text-xs text-yellow-700 mt-1 font-semibold">
-                ⚠️ Missing Location ID - Please select a location from search results
+              <div
+                v-if="!form.shopify_location_id"
+                class="text-xs text-yellow-700 mt-1 font-semibold"
+              >
+                {{ t('management.locationRequired') }}
               </div>
             </div>
 
             <!-- Shopify Stock Display (Read-Only) -->
-            <div v-if="form.shopify_variant_id" class="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+            <div
+              v-if="form.shopify_variant_id"
+              class="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-lg"
+            >
               <div class="flex items-center justify-between">
                 <div>
-                  <div class="text-xs font-medium text-gray-500">Shopify Stock</div>
+                  <div class="text-xs font-medium text-gray-500">
+                    Shopify · {{ t('management.stock') }}
+                  </div>
                   <div class="text-xl font-bold text-gray-900">{{ shopifyTotalStock }}</div>
                 </div>
                 <div class="text-xs text-gray-400 text-right max-w-[200px]">
-                  Stock syncs automatically from Shopify via webhook.
+                  {{ t('management.shopifySync') }}
                 </div>
               </div>
             </div>
 
             <!-- Error Display -->
-            <div v-if="shopifySearchError"
-              class="mt-3 p-2 bg-red-100 border border-red-300 rounded text-sm text-red-700">
-              ❌ {{ shopifySearchError }}
+            <div v-if="shopifySearchError" class="admin-alert mt-3" role="alert">
+              {{ shopifySearchError }}
             </div>
           </div>
 
           <!-- Standalone Stock Management (No Shopify Link) -->
-          <div v-if="!props.erpManagedStock && !form.shopify_variant_id" class="md:col-span-2 border border-green-200 bg-green-50 rounded-lg p-4">
+          <div
+            v-if="!props.erpManagedStock && !form.shopify_variant_id"
+            class="md:col-span-2 border border-green-200 bg-green-50 rounded-lg p-4"
+          >
             <h4 class="text-sm font-semibold text-green-900 mb-2 flex items-center gap-2">
-              📦 Stock Management
+              {{ t('management.stock') }}
             </h4>
             <p class="text-xs text-gray-600 mb-3">
-              Stock is managed locally. It will be deducted after payment.
+              {{ t('management.localStock') }}
             </p>
 
             <div class="mb-3">
-              <label for="standaloneTotal" class="block text-xs font-medium text-gray-700 mb-1">Available Stock</label>
-              <input id="standaloneTotal" v-model.number="standaloneStock.total_stock" type="number" min="0"
-                class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 text-center font-semibold" />
+              <label for="standaloneTotal" class="block text-xs font-medium text-gray-700 mb-1">{{
+                t('management.available')
+              }}</label>
+              <input
+                id="standaloneTotal"
+                v-model.number="standaloneStock.total_stock"
+                type="number"
+                min="0"
+                class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 text-center font-semibold"
+              />
             </div>
 
-            <div class="p-2 bg-primary-50 border border-primary-200 rounded-lg text-xs text-primary-800">
-              💡 To sync stock with Shopify, use the search above to link this product.
+            <p v-if="standaloneStockError" class="admin-alert mb-2" role="alert">
+              {{ standaloneStockError }}
+            </p>
+            <div
+              class="p-2 bg-primary-50 border border-primary-200 rounded-lg text-xs text-primary-800"
+            >
+              {{ t('management.linkNote') }}
             </div>
           </div>
 
           <p v-if="props.erpManagedStock" class="md:col-span-2 text-sm text-gray-600">
-            Voorraad en Shopify-variantkoppeling komen uit ERPNext. Pas de verkoopverdeling aan onder Stock.
+            {{ t('management.erpStock') }}
           </p>
 
           <!-- Part Number -->
           <div>
-            <label for="partNumber" class="block text-sm font-medium text-gray-700 mb-1">Part Number</label>
-            <input id="partNumber" v-model="form.part_number" type="text"
+            <label for="partNumber" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.part')
+            }}</label>
+            <input
+              id="partNumber"
+              v-model="form.part_number"
+              type="text"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="Enter part number" />
+              :placeholder="t('management.part')"
+            />
           </div>
 
           <!-- B2B SKU -->
           <div>
             <label for="b2bSku" class="block text-sm font-medium text-gray-700 mb-1">
-              B2B SKU <span class="text-xs text-gray-400">(auto-generated if empty)</span>
+              B2B SKU <span class="text-xs text-gray-400">({{ t('management.auto') }})</span>
             </label>
-            <input id="b2bSku" v-model="form.b2b_sku" type="text"
+            <input
+              id="b2bSku"
+              v-model="form.b2b_sku"
+              type="text"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="TP-00001" />
+              placeholder="TP-00001"
+            />
           </div>
         </div>
       </div>
 
       <!-- Pricing -->
       <div class="px-4 py-5 sm:px-6">
-        <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Pricing</h3>
+        <h3 class="mb-4 text-base font-semibold text-secondary-900">
+          {{ t('management.prices') }}
+        </h3>
         <div class="grid grid-cols-2 md:grid-cols-2 gap-4">
           <div>
-            <label for="price" class="block text-sm font-medium text-gray-700 mb-1">Price (€)</label>
-            <input id="price" v-model.number="form.price" type="number" step="0.01" min="0" required
+            <label for="price" class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('management.price') }} (€)</label
+            >
+            <input
+              id="price"
+              v-model.number="form.price"
+              type="number"
+              step="0.01"
+              min="0"
+              required
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="0.00" />
+              placeholder="0.00"
+            />
           </div>
           <div>
-            <label for="originalPrice" class="block text-sm font-medium text-gray-700 mb-1">Original Price (€)</label>
-            <input id="originalPrice" v-model.number="form.original_price" type="number" step="0.01" min="0"
+            <label for="originalPrice" class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('management.originalPrice') }} (€)</label
+            >
+            <input
+              id="originalPrice"
+              v-model.number="form.original_price"
+              type="number"
+              step="0.01"
+              min="0"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="0.00" />
+              placeholder="0.00"
+            />
           </div>
 
           <div class="col-span-2">
-            <label class="flex items-center gap-2 p-3 border border-yellow-200 bg-yellow-50 rounded-lg cursor-pointer">
-              <input v-model="form.coming_soon" type="checkbox"
-                class="h-4 w-4 text-yellow-600 focus:ring-yellow-500 border-gray-300 rounded" />
+            <label
+              class="flex items-center gap-2 p-3 border border-yellow-200 bg-yellow-50 rounded-lg cursor-pointer"
+            >
+              <input
+                v-model="form.coming_soon"
+                type="checkbox"
+                class="h-4 w-4 text-yellow-600 focus:ring-yellow-500 border-gray-300 rounded"
+              />
               <div>
-                <span class="text-sm font-medium text-gray-800">Coming Soon</span>
-                <p class="text-xs text-gray-500">Not yet available for purchase</p>
+                <span class="text-sm font-medium text-gray-800">{{
+                  t('productDetail.comingSoon')
+                }}</span>
+                <p class="text-xs text-gray-500">{{ t('management.later') }}</p>
               </div>
             </label>
           </div>
 
           <div>
-            <label for="unit" class="block text-sm font-medium text-gray-700 mb-1">Unit</label>
-            <input id="unit" v-model="form.unit" type="text"
+            <label for="unit" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.unit')
+            }}</label>
+            <input
+              id="unit"
+              v-model="form.unit"
+              type="text"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="piece, kg, meter" />
+              :placeholder="t('management.unitsHint')"
+            />
           </div>
           <div>
-            <label for="minOrderQuantity" class="block text-sm font-medium text-gray-700 mb-1">Min Order Qty</label>
-            <input id="minOrderQuantity" v-model.number="form.min_order_quantity" type="number" min="1"
+            <label for="minOrderQuantity" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.minQty')
+            }}</label>
+            <input
+              id="minOrderQuantity"
+              v-model.number="form.min_order_quantity"
+              type="number"
+              min="1"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="1" />
+              placeholder="1"
+            />
           </div>
           <div>
-            <label for="maxOrderQuantity" class="block text-sm font-medium text-gray-700 mb-1">Max Order Qty</label>
-            <input id="maxOrderQuantity" v-model.number="form.max_order_quantity" type="number" min="1"
+            <label for="maxOrderQuantity" class="block text-sm font-medium text-gray-700 mb-1">{{
+              t('management.maxQty')
+            }}</label>
+            <input
+              id="maxOrderQuantity"
+              v-model.number="form.max_order_quantity"
+              type="number"
+              min="1"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="No limit" />
+              :placeholder="t('management.unlimited')"
+            />
           </div>
         </div>
       </div>
 
       <!-- Physical Properties -->
       <div class="px-4 py-5 sm:px-6">
-        <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Physical Properties</h3>
+        <h3 class="mb-4 text-base font-semibold text-secondary-900">
+          {{ t('management.dimensions') }}
+        </h3>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label for="weight" class="block text-sm font-medium text-gray-700 mb-1">Weight (kg)</label>
-            <input id="weight" v-model.number="form.weight" type="number" step="0.01" min="0"
+            <label for="weight" class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('management.weight') }} (kg)</label
+            >
+            <input
+              id="weight"
+              v-model.number="form.weight"
+              type="number"
+              step="0.01"
+              min="0"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="0.00" />
+              placeholder="0.00"
+            />
           </div>
           <div>
-            <label for="length" class="block text-sm font-medium text-gray-700 mb-1">Length (cm)</label>
-            <input id="length" v-model.number="form.dimensions.length" type="number" step="0.01" min="0"
+            <label for="length" class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('management.length') }} (cm)</label
+            >
+            <input
+              id="length"
+              v-model.number="form.dimensions.length"
+              type="number"
+              step="0.01"
+              min="0"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="0.00" />
+              placeholder="0.00"
+            />
           </div>
           <div>
-            <label for="width" class="block text-sm font-medium text-gray-700 mb-1">Width (cm)</label>
-            <input id="width" v-model.number="form.dimensions.width" type="number" step="0.01" min="0"
+            <label for="width" class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('management.width') }} (cm)</label
+            >
+            <input
+              id="width"
+              v-model.number="form.dimensions.width"
+              type="number"
+              step="0.01"
+              min="0"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="0.00" />
+              placeholder="0.00"
+            />
           </div>
           <div>
-            <label for="height" class="block text-sm font-medium text-gray-700 mb-1">Height (cm)</label>
-            <input id="height" v-model.number="form.dimensions.height" type="number" step="0.01" min="0"
+            <label for="height" class="block text-sm font-medium text-gray-700 mb-1"
+              >{{ t('management.height') }} (cm)</label
+            >
+            <input
+              id="height"
+              v-model.number="form.dimensions.height"
+              type="number"
+              step="0.01"
+              min="0"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="0.00" />
+              placeholder="0.00"
+            />
           </div>
         </div>
       </div>
 
       <!-- Tags -->
       <div class="px-4 py-5 sm:px-6">
-        <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Tags</h3>
+        <h3 class="mb-4 text-base font-semibold text-secondary-900">{{ t('management.tags') }}</h3>
         <div class="space-y-2">
           <div v-for="(_, index) in form.tags" :key="index" class="flex gap-2">
-            <input v-model="form.tags[index]" type="text" placeholder="Enter tag"
-              class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500" />
-            <button type="button"
+            <input
+              v-model="form.tags[index]"
+              type="text"
+              :placeholder="t('management.tag')"
+              :aria-label="t('management.tag')"
+              class="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            />
+            <button
+              type="button"
               class="px-2 py-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg text-sm transition-colors"
-              @click="removeTag(index)">
-              Remove
+              @click="removeTag(index)"
+            >
+              {{ t('common.actions.delete') }}
             </button>
           </div>
-          <button type="button"
+          <button
+            type="button"
             class="inline-flex items-center gap-1 text-primary-600 hover:text-primary-800 text-sm font-medium"
-            @click="addTag">
+            @click="addTag"
+          >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+              />
             </svg>
-            Add Tag
+            {{ t('management.addTag') }}
           </button>
         </div>
       </div>
 
       <!-- Specifications -->
       <div class="px-4 py-5 sm:px-6">
-        <h3 class="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4">Specifications</h3>
+        <h3 class="mb-4 text-base font-semibold text-secondary-900">{{ t('management.specs') }}</h3>
         <div class="space-y-2">
-          <div v-for="(spec, index) in form.specifications" :key="index" class="flex flex-col sm:flex-row gap-2">
-            <input v-model="spec.key" type="text" placeholder="Property name"
-              class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500" />
-            <input v-model="spec.value" type="text" placeholder="Value"
-              class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500" />
-            <button type="button"
+          <div
+            v-for="(spec, index) in form.specifications"
+            :key="index"
+            class="flex flex-col sm:flex-row gap-2"
+          >
+            <input
+              v-model="spec.key"
+              type="text"
+              :placeholder="t('management.property')"
+              :aria-label="t('management.property')"
+              class="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            />
+            <input
+              v-model="spec.value"
+              type="text"
+              :placeholder="t('management.value')"
+              :aria-label="t('management.value')"
+              class="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            />
+            <button
+              type="button"
               class="px-2 py-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg text-sm transition-colors self-end sm:self-auto"
-              @click="removeSpecification(index)">
-              Remove
+              @click="removeSpecification(index)"
+            >
+              {{ t('common.actions.delete') }}
             </button>
           </div>
-          <button type="button"
+          <button
+            type="button"
             class="inline-flex items-center gap-1 text-primary-600 hover:text-primary-800 text-sm font-medium"
-            @click="addSpecification">
+            @click="addSpecification"
+          >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+              />
             </svg>
-            Add Specification
+            {{ t('management.addSpec') }}
           </button>
         </div>
       </div>
 
       <!-- Submit Buttons -->
-      <div class="sticky bottom-0 bg-white border-t border-gray-200 px-4 py-3 sm:px-6 flex justify-end gap-3">
-        <button type="button"
-          class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
-          @click="$emit('cancel')">
-          Cancel
+      <div
+        class="sticky bottom-0 z-10 flex flex-wrap justify-end gap-3 rounded-b-xl border-t border-secondary-200 bg-white px-4 py-3 sm:px-6"
+      >
+        <p v-if="saveFailed" class="admin-alert w-full" role="alert">
+          {{ t('management.saveError') }}
+        </p>
+        <button type="button" class="admin-btn" :disabled="loading" @click="$emit('cancel')">
+          {{ t('common.actions.cancel') }}
         </button>
-        <button type="submit" :disabled="loading || !!standaloneStockError"
-          class="px-5 py-2 text-sm font-medium bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors">
-          {{ loading ? 'Saving...' : isEditing ? 'Update Product' : 'Add Product' }}
+        <button
+          type="submit"
+          :disabled="loading || uploading || !!standaloneStockError"
+          class="admin-primary"
+        >
+          {{
+            t(
+              loading
+                ? 'management.saving'
+                : isEditing
+                  ? 'common.actions.save'
+                  : 'management.newProduct'
+            )
+          }}
         </button>
       </div>
     </form>
@@ -389,11 +660,14 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useProductStore } from '../../stores/products';
 import { useCategoryStore } from '../../stores/categories';
 import { useAuthStore } from '../../stores/auth';
 import ImageUpload from './ImageUpload.vue';
 import type { ProductWithRelations } from '../../types';
+
+const { t } = useI18n();
 
 interface Props {
   product?: ProductWithRelations | null;
@@ -410,6 +684,8 @@ const productStore = useProductStore();
 const categoryStore = useCategoryStore();
 const authStore = useAuthStore();
 const loading = ref(false);
+const uploading = ref(false);
+const saveFailed = ref(false);
 
 // Track if images were explicitly modified by the user
 const imagesModified = ref(false);
@@ -417,8 +693,7 @@ const originalImages = ref<string[]>([]);
 
 // Get available categories sorted by display order
 const availableCategories = computed(() => {
-  return categoryStore.categories
-    .filter((cat) => cat.is_active)
+  return categoryStore.categories.filter((cat) => cat.is_active);
 });
 
 // Helper to show indented category names for nested structure
@@ -427,7 +702,7 @@ const getIndentedCategoryName = (category: any) => {
   return `└ ${category.name}`;
 };
 
-// Inventory linking variablTes
+// Inventory linking variables
 const enableInventoryLinking = ref(false);
 const selectedInventoryProduct = ref<any>(null);
 
@@ -449,7 +724,7 @@ const standaloneStock = reactive({
 const standaloneStockError = computed(() => {
   if (props.erpManagedStock || form.shopify_variant_id) return '';
   if (standaloneStock.total_stock < 0) {
-    return 'Stock value cannot be negative';
+    return t('management.stockNegative');
   }
   return '';
 });
@@ -496,11 +771,12 @@ onMounted(async () => {
 
   if (props.product) {
     // Build images array from product data - prioritize images array, fallback to image_url
-    const productImages = props.product.images && props.product.images.length > 0
-      ? [...props.product.images]
-      : props.product.image_url
-        ? [props.product.image_url]
-        : [];
+    const productImages =
+      props.product.images && props.product.images.length > 0
+        ? [...props.product.images]
+        : props.product.image_url
+          ? [props.product.image_url]
+          : [];
 
     // Store original images for comparison (to detect if user made changes)
     originalImages.value = [...productImages];
@@ -531,8 +807,6 @@ onMounted(async () => {
       shopify_inventory_item_id: props.product.inventory?.shopify_inventory_item_id || '',
       shopify_location_id: props.product.inventory?.shopify_location_id || '',
     });
-
-    console.log('[ProductForm] Loaded product images:', productImages);
 
     // Enable inventory linking if product has inventory data
     enableInventoryLinking.value = !!(
@@ -570,9 +844,11 @@ watch(
     const originalSet = new Set(originalImages.value);
 
     // Mark as modified if the sets are different
-    if (newImages.length !== originalImages.value.length ||
-      newImages.some(img => !originalSet.has(img)) ||
-      originalImages.value.some(img => !newSet.has(img))) {
+    if (
+      newImages.length !== originalImages.value.length ||
+      newImages.some((img) => !originalSet.has(img)) ||
+      originalImages.value.some((img) => !newSet.has(img))
+    ) {
       imagesModified.value = true;
     }
   },
@@ -660,7 +936,7 @@ const loadInventoryInfo = async (shopifyVariantId: string) => {
  */
 const searchShopifyProducts = async () => {
   if (!shopifySearchQuery.value.trim()) {
-    shopifySearchError.value = 'Please enter a search query';
+    shopifySearchError.value = t('management.enterSearch');
     return;
   }
 
@@ -681,7 +957,7 @@ const searchShopifyProducts = async () => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${authStore.accessToken}`,
+        Authorization: `Bearer ${authStore.accessToken}`,
       },
     });
 
@@ -695,13 +971,13 @@ const searchShopifyProducts = async () => {
       shopifySearchResults.value = result.data;
 
       if (result.data.length === 0) {
-        shopifySearchError.value = 'No products found. Try a different search term.';
+        shopifySearchError.value = t('management.noProducts');
       }
     } else {
-      shopifySearchError.value = result.error || 'Search failed';
+      shopifySearchError.value = result.error || t('management.searchFailed');
     }
   } catch (error: any) {
-    shopifySearchError.value = error.message || 'Failed to search Shopify products';
+    shopifySearchError.value = error.message || t('management.searchFailed');
   } finally {
     shopifySearchLoading.value = false;
   }
@@ -726,8 +1002,6 @@ const selectShopifyVariantWithLocation = (variant: any, location: any) => {
   // Clear search results
   shopifySearchResults.value = [];
   shopifySearchQuery.value = '';
-
-  console.log(`✅ Linked variant to location: ${location.locationName} (${location.available} units)`);
 };
 
 /**
@@ -786,6 +1060,8 @@ const delinkShopifyProduct = () => {
 };
 
 const submitForm = async () => {
+  if (loading.value || uploading.value) return;
+  saveFailed.value = false;
   loading.value = true;
 
   try {
@@ -810,9 +1086,6 @@ const submitForm = async () => {
     if (!props.product || imagesModified.value) {
       productData.image_url = form.images[0] || '';
       productData.images = form.images;
-      console.log('[ProductForm] Including images in update:', form.images);
-    } else {
-      console.log('[ProductForm] Images not modified, preserving existing images');
     }
 
     if (!props.erpManagedStock) {
@@ -855,7 +1128,7 @@ const submitForm = async () => {
 
     emit('save');
   } catch {
-    alert('Failed to save product. Please try again.');
+    saveFailed.value = true;
   } finally {
     loading.value = false;
   }

@@ -1,406 +1,529 @@
 <template>
-  <div class="min-h-screen bg-secondary-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <!-- Header -->
-      <div
-        class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 sm:mb-8 pb-4 sm:pb-6 border-b-2 border-primary-200 gap-4">
-        <div>
-          <h1 class="text-2xl sm:text-3xl lg:text-4xl font-black text-gray-900 flex items-center">
-            <span
-              class="w-1.5 sm:w-2 h-8 sm:h-10 bg-gradient-to-b from-primary-600 to-primary-700 rounded-full mr-2 sm:mr-4"></span>
-            {{ $t('orders.title') }}
-          </h1>
-          <p class="text-sm sm:text-base text-gray-700 mt-2 sm:mt-3 ml-4 sm:ml-6 font-medium">
-            {{ $t('orders.subtitle') }}
-          </p>
-        </div>
-        <button :disabled="isLoading"
-          class="bg-gradient-to-r from-primary-600 to-primary-700 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-lg sm:rounded-xl hover:from-primary-700 hover:to-primary-800 disabled:from-gray-300 disabled:to-gray-400 flex items-center text-sm sm:text-base font-bold shadow-lg transition-all duration-200 transform hover:scale-105 disabled:hover:scale-100 w-full sm:w-auto justify-center"
-          @click="refreshOrders">
-          <svg v-if="isLoading" class="animate-spin -ml-1 mr-2 sm:mr-3 h-4 w-4 sm:h-5 sm:w-5 text-white" fill="none"
-            viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-            </path>
-          </svg>
-          <svg v-else class="w-4 h-4 sm:w-5 sm:h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          {{ $t('orders.refresh') }}
+  <div ref="top" class="mx-auto max-w-6xl scroll-mt-36">
+    <header class="mb-6 flex items-start justify-between gap-2 sm:items-center">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-secondary-900">
+          {{ $t('orders.title') }}
+        </h1>
+        <p class="mt-1.5 text-sm text-secondary-600">{{ $t('orders.subtitle') }}</p>
+      </div>
+      <button
+        class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-secondary-300 bg-white px-3 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 disabled:opacity-60"
+        :disabled="busy"
+        @click="refreshOrders"
+      >
+        <ArrowPathIcon
+          aria-hidden="true"
+          class="size-4"
+          :class="{ 'animate-spin': orderStore.isLoading }"
+        />
+        <span class="sr-only sm:not-sr-only">{{ $t('orders.refresh') }}</span>
+      </button>
+    </header>
+
+    <div
+      v-if="initialLoad || (orderStore.isLoading && !orders.length)"
+      role="status"
+      class="rounded-xl border border-secondary-200 bg-white px-4 py-14 text-center text-sm text-secondary-600"
+    >
+      <ArrowPathIcon aria-hidden="true" class="mx-auto mb-3 size-6 animate-spin text-primary-600" />
+      {{ $t('orders.loading') }}
+    </div>
+    <div
+      v-else-if="orderStore.error"
+      role="alert"
+      class="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm text-danger-800"
+    >
+      {{ $t('orders.error') }}
+      <button class="ml-2 min-h-9 font-semibold underline" :disabled="busy" @click="refreshOrders">
+        {{ $t('portal.retry') }}
+      </button>
+    </div>
+    <div
+      v-else-if="!orders.length"
+      class="rounded-xl border border-secondary-200 bg-white px-5 py-14 text-center"
+    >
+      <ClipboardDocumentListIcon aria-hidden="true" class="mx-auto mb-4 size-10 text-primary-400" />
+      <h2 class="text-lg font-semibold text-secondary-900">{{ $t('orders.noOrders') }}</h2>
+      <p class="mt-2 text-sm text-secondary-600">{{ $t('orders.noOrdersMessage') }}</p>
+      <RouterLink
+        to="/products"
+        class="mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary-700 px-5 py-2 text-sm font-semibold text-white hover:bg-primary-800"
+      >
+        {{ $t('orders.browseProducts') }}
+      </RouterLink>
+    </div>
+
+    <section
+      v-else
+      class="rounded-xl border border-secondary-200 bg-white"
+      :aria-label="$t('orders.title')"
+      :aria-busy="busy"
+    >
+      <div class="flex flex-wrap items-center gap-3 border-b border-secondary-200 p-4 sm:px-5">
+        <label class="relative min-w-0 flex-[1_1_24rem]">
+          <MagnifyingGlassIcon
+            aria-hidden="true"
+            class="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-secondary-500"
+          />
+          <input
+            ref="searchField"
+            v-model="search"
+            type="search"
+            :placeholder="$t(narrow ? 'accountUi.shortSearch' : 'accountUi.search')"
+            :aria-label="$t('accountUi.search')"
+            class="min-h-11 w-full rounded-lg border border-secondary-300 bg-white py-2 pr-3 pl-10 text-base placeholder:text-secondary-500 sm:text-sm"
+          />
+        </label>
+        <label class="min-w-0 flex-[1_1_13rem] sm:flex-initial">
+          <span class="sr-only">{{ $t('accountUi.status') }}</span>
+          <select
+            v-model="status"
+            class="min-h-11 w-full rounded-lg border border-secondary-300 bg-white px-3 py-2 text-sm text-secondary-800"
+          >
+            <option value="">{{ $t('accountUi.allStatuses') }}</option>
+            <option v-for="value in statuses" :key="value" :value="value">
+              {{ statusText(value) }}
+            </option>
+          </select>
+        </label>
+        <button
+          v-if="search || status"
+          class="min-h-10 text-sm font-medium text-primary-700 hover:underline"
+          @click="clearFilters"
+        >
+          {{ $t('accountUi.clearFilters') }}
         </button>
       </div>
 
-      <!-- Loading State -->
-      <div v-if="isLoading && orders.length === 0"
-        class="text-center py-12 sm:py-16 bg-white rounded-xl sm:rounded-2xl shadow-lg">
-        <div
-          class="inline-block animate-spin rounded-full h-12 w-12 sm:h-16 sm:w-16 border-4 border-primary-200 border-t-primary-600 shadow-md">
-        </div>
-        <p class="mt-4 sm:mt-6 text-base sm:text-xl text-gray-700 font-bold">
-          {{ $t('orders.loading') }}
-        </p>
+      <div
+        v-if="mayHaveOlder"
+        class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-secondary-200 bg-secondary-50 px-4 py-2 text-sm sm:px-5"
+      >
+        <span v-if="olderFailed" role="alert" class="text-danger-700">{{
+          $t('orders.error')
+        }}</span>
+        <span v-else class="text-secondary-600">{{ $t('accountUi.partial') }}</span>
+        <button
+          class="min-h-10 font-semibold text-primary-700 hover:underline disabled:opacity-60"
+          :disabled="busy"
+          @click="loadOlder"
+        >
+          {{
+            $t(loadingOlder ? 'orders.loading' : olderFailed ? 'portal.retry' : 'accountUi.older')
+          }}
+        </button>
       </div>
 
-      <!-- Error State -->
-      <div v-else-if="error"
-        class="bg-gradient-to-br from-danger-50 to-danger-100 border-2 border-danger-300 rounded-lg sm:rounded-xl p-4 sm:p-6 mb-4 sm:mb-6 shadow-md">
-        <div class="flex">
-          <svg class="flex-shrink-0 w-5 h-5 sm:w-6 sm:h-6 text-danger-600" fill="currentColor" viewBox="0 0 20 20">
-            <path fill-rule="evenodd"
-              d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-              clip-rule="evenodd" />
-          </svg>
-          <div class="ml-3">
-            <h3 class="text-sm sm:text-base font-bold text-danger-900">{{ $t('orders.error') }}</h3>
-            <p class="text-xs sm:text-sm text-danger-800 mt-1 font-medium">{{ error }}</p>
-          </div>
-        </div>
+      <div v-if="!results.length" role="status" class="px-4 py-14 text-center">
+        <MagnifyingGlassIcon aria-hidden="true" class="mx-auto mb-3 size-8 text-primary-400" />
+        <h2 class="font-semibold text-secondary-900">{{ $t('accountUi.noMatches') }}</h2>
+        <button
+          class="mt-2 min-h-10 text-sm font-medium text-primary-700 hover:underline"
+          @click="clearFilters"
+        >
+          {{ $t('accountUi.clearFilters') }}
+        </button>
       </div>
-
-      <!-- Empty State -->
-      <div v-else-if="orders.length === 0"
-        class="text-center py-12 sm:py-16 bg-white rounded-xl sm:rounded-2xl shadow-lg">
-        <div
-          class="bg-gradient-to-br from-primary-100 to-primary-200 rounded-full w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-4 sm:mb-6 flex items-center justify-center">
-          <svg class="h-8 w-8 sm:h-10 sm:w-10 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-        </div>
-        <h3 class="mt-2 text-lg sm:text-xl font-bold text-gray-900">{{ $t('orders.noOrders') }}</h3>
-        <p class="mt-2 text-sm sm:text-base text-gray-600 px-4">
-          {{ $t('orders.noOrdersMessage') }}
-        </p>
-        <div class="mt-6 sm:mt-8">
-          <router-link to="/products"
-            class="inline-flex items-center px-6 sm:px-8 py-3 sm:py-4 border border-transparent shadow-lg text-sm sm:text-base font-bold rounded-lg sm:rounded-xl text-white bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 transition-all duration-200 transform hover:scale-105">
-            {{ $t('orders.browseProducts') }}
-          </router-link>
-        </div>
-      </div>
-
-      <!-- Orders List -->
-      <div v-else class="space-y-4 sm:space-y-6">
-        <div v-for="order in orders" :key="order.id"
-          class="bg-white rounded-xl sm:rounded-2xl shadow-lg overflow-hidden border border-gray-200 hover:shadow-xl transition-shadow duration-200">
-          <!-- Order Header -->
+      <div v-else class="divide-y divide-secondary-200">
+        <article v-for="order in visibleOrders" :key="order.id" class="min-w-0 px-4 py-4 sm:px-5">
           <div
-            class="px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-r from-primary-50 to-primary-100 border-b-2 border-primary-200">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0">
-              <div class="w-full sm:w-auto">
-                <h3 class="text-base sm:text-xl font-bold text-gray-900 flex items-center">
-                  <svg class="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-primary-600 flex-shrink-0" fill="none"
-                    stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  <span class="truncate">{{ $t('orders.invoice') }}
-                    {{ order.invoice_number || order.stripe_invoice_id || order.id }}</span>
-                </h3>
-                <p class="text-xs sm:text-sm text-gray-700 mt-1 ml-6 sm:ml-7 font-medium">
-                  {{ $t('orders.orderPlacedOn') }} {{ formatDate(order.order_date) }}
-                </p>
-              </div>
-              <div class="flex items-center space-x-3 sm:space-x-4 w-full sm:w-auto justify-between sm:justify-end">
-                <!-- Status Badge -->
-                <span :class="getStatusBadgeClass(order.stripe_status || order.status)"
-                  class="inline-flex items-center px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-bold border-2 shadow-sm whitespace-nowrap">
-                  {{ getStatusText(order.stripe_status || order.status) }}
-                </span>
-                <!-- Amount -->
-                <div class="text-right">
-                  <p
-                    class="text-lg sm:text-2xl font-black bg-gradient-to-r from-primary-600 to-primary-700 bg-clip-text text-transparent">
-                    €{{ formatPrice(order.total_amount) }}
-                  </p>
-                  <p v-if="order.refunded_cents" class="text-xs sm:text-sm text-gray-700 font-medium">
-                    {{ $t('orders.refundedAmount') }} €{{ formatPrice(order.refunded_cents / 100) }}
-                  </p>
-                  <p v-else-if="order.stripe_status === 'paid'" class="text-xs sm:text-sm text-success-700 font-bold">
-                    {{ $t('orders.paidOn') }} {{ formatDate(order.paid_at || order.updated_at) }}
-                  </p>
-                  <p v-else-if="order.due_date" class="text-xs sm:text-sm text-gray-700 font-medium">
-                    {{ $t('orders.dueOn') }} {{ formatDate(order.due_date) }}
-                  </p>
-                </div>
-              </div>
+            class="grid items-center gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(11rem,auto)]"
+          >
+            <div class="min-w-0">
+              <h2 class="text-base font-semibold text-secondary-900 [overflow-wrap:anywhere]">
+                {{ $t('orders.invoice') }}
+                {{ order.invoice_number || order.stripe_invoice_id || order.id }}
+              </h2>
+              <p class="mt-1 text-sm text-secondary-600">
+                {{ $t('orders.orderPlacedOn') }} {{ formatDate(order.order_date) }}
+              </p>
+            </div>
+            <span
+              class="justify-self-start rounded-full px-2.5 py-1 text-xs font-semibold"
+              :class="statusClass(paymentStatus(order))"
+            >
+              {{ statusText(paymentStatus(order)) }}
+            </span>
+            <div
+              class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 sm:block sm:text-right"
+            >
+              <p class="text-lg font-semibold tabular-nums text-secondary-900">
+                {{ formatPrice(order.total_amount) }}
+              </p>
+              <p v-if="order.refunded_cents" class="text-sm text-secondary-700">
+                {{ $t('orders.refundedAmount') }} {{ formatPrice(order.refunded_cents / 100) }}
+              </p>
+              <p v-else-if="order.stripe_status === 'paid'" class="text-sm text-success-700">
+                {{ $t('orders.paidOn') }} {{ formatDate(order.paid_at || order.updated_at) }}
+              </p>
+              <p v-else-if="order.due_date" class="text-sm text-secondary-600">
+                {{ $t('orders.dueOn') }} {{ formatDate(order.due_date) }}
+              </p>
             </div>
           </div>
-
-          <!-- Order Details -->
-          <div class="px-4 sm:px-6 py-4 space-y-4 sm:space-y-6">
-            <!-- Line Items Table -->
-            <div v-if="order.items && order.items.length > 0">
-              <h4 class="text-sm sm:text-base font-bold text-gray-900 mb-3 sm:mb-4 flex items-center">
-                <span
-                  class="w-1 h-5 sm:h-6 bg-gradient-to-b from-secondary-600 to-secondary-700 rounded-full mr-2"></span>
-                {{ $t('orders.items') }}
-              </h4>
-              <div class="overflow-x-auto rounded-lg sm:rounded-xl border border-gray-200 sm:border-2">
-                <table class="min-w-full divide-y divide-gray-200">
-                  <thead class="bg-gradient-to-r from-gray-50 to-gray-100">
-                    <tr>
-                      <th scope="col"
-                        class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {{ $t('orders.product') }}
-                      </th>
-                      <th scope="col"
-                        class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {{ $t('orders.sku') }}
-                      </th>
-                      <th scope="col"
-                        class="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {{ $t('orders.quantity') }}
-                      </th>
-                      <th scope="col"
-                        class="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {{ $t('orders.unitPrice') }}
-                      </th>
-                      <th scope="col"
-                        class="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {{ $t('orders.total') }}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody class="bg-white divide-y divide-gray-200">
-                    <tr v-for="item in order.items" :key="item.id" class="hover:bg-gray-50">
-                      <td class="px-3 py-4">
-                        <div class="flex items-center">
-                          <img v-if="item.image_url" :src="item.image_url" :alt="item.product_name"
-                            class="h-10 w-10 rounded object-cover mr-3" />
-                          <div>
-                            <div class="text-sm font-medium text-gray-900">
-                              {{ item.product_name }}
-                            </div>
-                            <div v-if="item.brand" class="text-xs text-gray-500">
-                              {{ item.brand }}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td class="px-3 py-4 text-sm text-gray-500">
-                        {{ item.product_sku || '-' }}
-                      </td>
-                      <td class="px-3 py-4 text-sm text-gray-900 text-right">
-                        {{ item.quantity }}
-                      </td>
-                      <td class="px-3 py-4 text-sm text-gray-900 text-right">
-                        €{{ formatPrice(item.unit_price) }}
-                      </td>
-                      <td class="px-3 py-4 text-sm font-medium text-gray-900 text-right">
-                        €{{ formatPrice(item.total_price) }}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- Order Summary -->
-            <div class="border-t border-gray-200 sm:border-t-2 pt-4 sm:pt-6">
-              <h4 class="text-sm sm:text-base font-bold text-gray-900 mb-3 sm:mb-4 flex items-center">
-                <span class="w-1 h-5 sm:h-6 bg-gradient-to-b from-primary-600 to-primary-700 rounded-full mr-2"></span>
-                {{ $t('orders.orderSummary') }}
-              </h4>
-              <div
-                class="space-y-2 sm:space-y-3 bg-gradient-to-br from-gray-50 to-gray-100 p-3 sm:p-4 rounded-lg sm:rounded-xl">
-                <!-- Subtotal (calculated from line items) -->
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600">{{ $t('orders.subtotal') }}</span>
-                  <span class="text-gray-900">€{{ formatPrice(calculateSubtotal(order)) }}</span>
+          <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <button
+              type="button"
+              :aria-expanded="expanded === order.id"
+              :aria-controls="'order-' + order.id"
+              class="mr-auto inline-flex min-h-10 items-center gap-1.5 font-medium text-primary-700 hover:underline"
+              @click="expanded = expanded === order.id ? '' : order.id"
+            >
+              <ChevronDownIcon
+                aria-hidden="true"
+                :class="{ 'rotate-180': expanded === order.id }"
+                class="size-4"
+              />
+              {{ $t('accountUi.orderDetails') }}
+              <span class="sr-only">{{ order.invoice_number || order.id }}</span>
+            </button>
+            <a
+              v-if="order.invoice_url"
+              :href="order.invoice_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 font-medium"
+              :class="
+                order.stripe_status === 'open'
+                  ? 'border-primary-700 bg-primary-700 text-white hover:bg-primary-800'
+                  : 'border-secondary-300 text-primary-700 hover:bg-primary-50'
+              "
+            >
+              <ArrowTopRightOnSquareIcon class="size-4 shrink-0" aria-hidden="true" />
+              {{
+                $t(order.stripe_status === 'open' ? 'orders.paymentRequest' : 'orders.viewInvoice')
+              }}
+            </a>
+            <a
+              v-if="order.invoice_pdf"
+              :href="order.invoice_pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-secondary-300 px-3 py-2 font-medium text-primary-700 hover:bg-primary-50"
+              @click="downloadInvoice($event, order.invoice_pdf)"
+            >
+              <ArrowDownTrayIcon class="size-4 shrink-0" aria-hidden="true" />
+              {{
+                $t(
+                  order.invoice_pdf.startsWith('/api/invoices/')
+                    ? 'orders.salesInvoicePdf'
+                    : 'orders.downloadPdf'
+                )
+              }}
+            </a>
+          </div>
+          <div :id="'order-' + order.id" :hidden="expanded !== order.id">
+            <div
+              v-if="expanded === order.id"
+              class="mt-3 rounded-lg border border-secondary-200 bg-secondary-50 p-3 text-sm text-secondary-700 sm:p-5"
+            >
+              <h3 class="sr-only">{{ $t('orders.itemsPurchased') }}</h3>
+              <ul
+                v-if="order.items.length"
+                class="mb-4 divide-y divide-secondary-200 border-b border-secondary-200"
+              >
+                <li
+                  v-for="item in order.items"
+                  :key="item.id"
+                  class="flex min-w-0 items-start gap-3 py-3 first:pt-0"
+                >
+                  <img
+                    v-if="item.image_url"
+                    :src="item.image_url"
+                    alt=""
+                    loading="lazy"
+                    class="size-12 shrink-0 rounded-lg border border-secondary-200 bg-white object-contain"
+                  />
+                  <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <p class="font-medium text-secondary-900">{{ item.product_name }}</p>
+                    <p
+                      v-if="item.product_sku || item.brand"
+                      class="mt-1 text-xs text-secondary-600"
+                    >
+                      {{ [item.brand, item.product_sku].filter(Boolean).join(' · ') }}
+                    </p>
+                    <p class="mt-1 tabular-nums">
+                      {{ item.quantity }} × {{ formatPrice(item.unit_price) }}
+                    </p>
+                  </div>
+                  <p class="font-medium tabular-nums text-secondary-900">
+                    {{ formatPrice(item.total_price) }}
+                  </p>
+                </li>
+              </ul>
+              <dl class="ml-auto max-w-sm space-y-2 tabular-nums">
+                <div class="flex justify-between gap-2">
+                  <dt>{{ $t('orders.subtotal') }}</dt>
+                  <dd>{{ formatPrice(calculateSubtotal(order)) }}</dd>
                 </div>
-
-                <!-- Shipping -->
-                <div v-if="order.shipping && order.shipping > 0" class="flex justify-between text-sm">
-                  <span class="text-gray-600">{{ $t('orders.shipping') }}</span>
-                  <span class="text-gray-900">€{{ formatPrice(order.shipping) }}</span>
+                <div v-if="order.shipping && order.shipping > 0" class="flex justify-between gap-2">
+                  <dt>{{ $t('orders.shipping') }}</dt>
+                  <dd>{{ formatPrice(order.shipping) }}</dd>
                 </div>
-
-                <!-- Tax -->
-                <div v-if="order.tax && order.tax > 0" class="flex justify-between text-sm">
-                  <span class="text-gray-600">{{ $t('orders.tax') }}</span>
-                  <span class="text-gray-900">€{{ formatPrice(order.tax) }}</span>
+                <div v-if="order.tax && order.tax > 0" class="flex justify-between gap-2">
+                  <dt>{{ $t('orders.tax') }}</dt>
+                  <dd>{{ formatPrice(order.tax) }}</dd>
                 </div>
-
-                <!-- Total -->
                 <div
-                  class="flex justify-between text-base sm:text-lg font-bold border-t-2 border-gray-300 pt-2 sm:pt-3 mt-2 sm:mt-3">
-                  <span class="text-gray-900">{{ $t('orders.total') }}</span>
-                  <span
-                    class="bg-gradient-to-r from-primary-600 to-primary-700 bg-clip-text text-transparent text-lg sm:text-xl">€{{
-                      formatPrice(order.total_amount) }}</span>
+                  class="flex justify-between gap-2 border-t border-secondary-200 pt-2 font-semibold text-secondary-900"
+                >
+                  <dt>{{ $t('orders.total') }}</dt>
+                  <dd>{{ formatPrice(order.total_amount) }}</dd>
                 </div>
-              </div>
+              </dl>
             </div>
           </div>
-
-          <!-- Actions -->
-          <div
-            class="px-4 sm:px-6 py-3 sm:py-4 bg-gradient-to-r from-gray-50 to-gray-100 border-t border-gray-200 sm:border-t-2">
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-0">
-              <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3">
-                <!-- View Invoice -->
-                <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank"
-                  class="inline-flex items-center justify-center px-4 sm:px-5 py-2 sm:py-2.5 border border-primary-300 sm:border-2 shadow-md text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl text-primary-700 bg-white hover:bg-primary-50 transition-all duration-200 transform hover:scale-105">
-                  <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2" fill="none" stroke="currentColor"
-                    viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                      d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                  {{ $t(order.stripe_status === 'open' ? 'orders.paymentRequest' : 'orders.viewInvoice') }}
-                </a>
-
-                <!-- Download PDF -->
-                <a v-if="order.invoice_pdf" :href="order.invoice_pdf" target="_blank" @click="downloadInvoice($event, order.invoice_pdf)"
-                  class="inline-flex items-center justify-center px-4 sm:px-5 py-2 sm:py-2.5 border border-secondary-300 sm:border-2 shadow-md text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl text-secondary-700 bg-white hover:bg-secondary-50 transition-all duration-200 transform hover:scale-105">
-                  <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2" fill="none" stroke="currentColor"
-                    viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                      d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  {{ $t(order.invoice_pdf?.startsWith('/api/invoices/') ? 'orders.salesInvoicePdf' : 'orders.downloadPdf') }}
-                </a>
-              </div>
-
-              <!-- Status Info -->
-              <div class="text-sm text-gray-500">
-                <span v-if="order.stripe_status === 'paid'">{{ $t('orders.paymentReceived') }}</span>
-                <span v-else-if="order.stripe_status === 'sent'">{{
-                  $t('orders.invoiceSent')
-                }}</span>
-                <span v-else-if="order.stripe_status === 'open'">{{
-                  $t('orders.awaitingPayment')
-                }}</span>
-                <span v-else-if="order.stripe_status === 'draft'">{{
-                  $t('orders.status.draft')
-                }}</span>
-                <span v-else>{{ getStatusText(order.stripe_status || order.status) }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        </article>
       </div>
-    </div>
+      <Pagination
+        v-if="results.length"
+        class="border-t border-secondary-200 p-4 sm:px-5"
+        :page="page"
+        :page-size="pageSize"
+        :total="results.length"
+        :busy="busy"
+        :page-sizes="[10, 25, 50]"
+        @change="goToPage"
+        @size-change="resize"
+      />
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, computed } from 'vue';
-import { downloadInvoice } from '../utils/invoice-download';
-import { useOrderStore } from '../stores/orders';
+import { usePriceFormatter } from '@/utils/price';
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { routeLocationKey, routerKey } from 'vue-router';
+import { useMediaQuery } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
+import {
+  ArrowDownTrayIcon,
+  ArrowPathIcon,
+  ArrowTopRightOnSquareIcon,
+  ChevronDownIcon,
+  ClipboardDocumentListIcon,
+  MagnifyingGlassIcon,
+} from '@heroicons/vue/24/outline';
+import Pagination from '../components/Pagination.vue';
+import { useAuthStore } from '../stores/auth';
+import { useOrderStore } from '../stores/orders';
+import { downloadInvoice } from '../utils/invoice-download';
+import type { OrderWithItems } from '../types';
 
-const { t } = useI18n();
+type HistoryRow = Pick<
+  OrderWithItems,
+  | 'id'
+  | 'invoice_number'
+  | 'stripe_invoice_id'
+  | 'order_date'
+  | 'stripe_status'
+  | 'status'
+  | 'items'
+  | 'total_amount'
+  | 'paid_at'
+  | 'updated_at'
+  | 'due_date'
+  | 'invoice_url'
+  | 'invoice_pdf'
+  | 'refunded_cents'
+  | 'shipping'
+  | 'subtotal'
+  | 'tax'
+>;
+type InvoiceRow = Omit<HistoryRow, 'stripe_invoice_id' | 'stripe_status' | 'order_date'> & {
+  order_id?: string;
+  order_status: string;
+  created_at: string;
+};
 
+const { t, locale } = useI18n();
+const auth = useAuthStore();
 const orderStore = useOrderStore();
+const route = inject(routeLocationKey, null);
+const router = inject(routerKey, null);
+const initialLoad = ref(true);
+const narrow = useMediaQuery('(max-width: 760px)');
+const top = ref<HTMLElement>();
+const searchField = ref<HTMLInputElement>();
+const search = ref('');
+const status = ref('');
+const expanded = ref('');
+const page = ref(1);
+const pageSize = ref(10);
 
-const orders = computed(() => orderStore.orders);
-const isLoading = computed(() => orderStore.isLoading);
-const error = computed(() => orderStore.error);
+// The standard history request returns the most recent 50. Older pages use
+// the same authenticated, read-only endpoint without changing the order store.
+const batchSize = 50;
+const older = ref<HistoryRow[]>([]);
+const offset = ref(batchSize);
+const exhausted = ref(false);
+const loadingOlder = ref(false);
+const olderFailed = ref(false);
+let request: AbortController | undefined;
+const busy = computed(() => orderStore.isLoading || loadingOlder.value);
+const mayHaveOlder = computed(() => orderStore.orders.length >= batchSize && !exhausted.value);
+const orders = computed(() => [...orderStore.orders, ...older.value]);
 
-const refreshOrders = () => {
-  orderStore.refreshOrders();
-};
-
-const formatDate = (date: any) => {
-  if (!date) return 'N/A';
-
-  // Handle ISO string (from D1 database)
-  if (typeof date === 'string') {
-    const parsed = new Date(date);
-    if (!isNaN(parsed.getTime())) {
-      return parsed.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-    }
-    return 'N/A';
-  }
-
-  // Handle Unix timestamp (milliseconds)
-  if (typeof date === 'number') {
-    return new Date(date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  }
-
-  // Handle Date object
-  if (date instanceof Date) {
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  }
-
-  return 'N/A';
-};
-
-const formatPrice = (price: number) => {
-  return price.toFixed(2);
-};
-
-const calculateSubtotal = (order: any) => {
-  // Calculate subtotal from line items (excludes shipping and tax)
-  if (order.items && order.items.length > 0) {
-    return order.items.reduce((sum: number, item: any) => sum + (item.total_price || 0), 0);
-  }
-  // Fallback to order.subtotal if no items
-  return order.subtotal || 0;
-};
-
-const getStatusText = (status?: string) => {
-  const normalized = status || 'pending';
-  switch (normalized) {
-    case 'draft':
-      return t('orders.status.draft');
-    case 'open':
-      return t('orders.status.open');
-    case 'paid':
-    case 'refunded':
-    case 'partially_refunded':
-      return t('orders.status.' + normalized);
-    case 'sent':
-      return t('orders.status.sent');
-    case 'voided':
-      return t('orders.status.voided');
-    case 'uncollectible':
-      return t('orders.status.uncollectible');
-    default:
-      return normalized;
-  }
-};
-
-const getStatusBadgeClass = (status?: string) => {
-  const normalized = status || 'pending';
-  switch (normalized) {
-    case 'paid':
-      return 'bg-gradient-to-r from-success-100 to-success-200 text-success-800 border-success-300';
-    case 'partially_refunded':
-    case 'open':
-    case 'sent':
-      return 'bg-gradient-to-r from-warning-100 to-warning-200 text-warning-800 border-warning-300';
-    case 'draft':
-    case 'pending':
-      return 'bg-gradient-to-r from-gray-100 to-gray-200 text-gray-800 border-gray-300';
-    case 'voided':
-    case 'uncollectible':
-      return 'bg-gradient-to-r from-danger-100 to-danger-200 text-danger-800 border-danger-300';
-    default:
-      return 'bg-gradient-to-r from-gray-100 to-gray-200 text-gray-800 border-gray-300';
-  }
-};
-
-onMounted(() => {
-  orderStore.subscribeToOrders();
+const paymentStatus = (order: HistoryRow) => order.stripe_status || order.status || 'pending';
+const statuses = computed(() => Array.from(new Set(orders.value.map(paymentStatus))));
+const results = computed(() => {
+  const term = search.value.trim().toLowerCase();
+  return orders.value.filter((order) => {
+    if (status.value && paymentStatus(order) !== status.value) return false;
+    if (!term) return true;
+    const fields = [
+      order.invoice_number,
+      order.id,
+      order.stripe_invoice_id,
+      ...order.items.flatMap((item) => [item.product_name, item.product_sku, item.brand]),
+    ];
+    return fields.some((value) => value?.toLowerCase().includes(term));
+  });
+});
+const visibleOrders = computed(() => {
+  const first = (page.value - 1) * pageSize.value;
+  return results.value.slice(first, first + pageSize.value);
 });
 
+watch(
+  () => route?.query.search,
+  (value) => {
+    const term = typeof value === 'string' ? value : '';
+    if (term !== search.value) status.value = '';
+    search.value = term;
+  },
+  { immediate: true }
+);
+watch([search, status], () => {
+  page.value = 1;
+  expanded.value = '';
+});
+watch(search, (value) => {
+  if (!route || !router || route.name !== 'Orders' || (route.query.search || '') === value) return;
+  void router.replace({ query: { ...route.query, search: value || undefined } });
+});
+watch(results, (rows) => {
+  page.value = Math.min(page.value, Math.max(1, Math.ceil(rows.length / pageSize.value)));
+  if (status.value && !statuses.value.includes(status.value)) status.value = '';
+});
+
+function clearFilters() {
+  search.value = '';
+  status.value = '';
+  searchField.value?.focus();
+}
+
+function goToPage(next: number) {
+  page.value = next;
+  expanded.value = '';
+  void nextTick(() => top.value?.scrollIntoView?.({ block: 'start' }));
+}
+function resize(size: number) {
+  pageSize.value = size;
+  goToPage(1);
+}
+
+async function refreshOrders() {
+  older.value = [];
+  olderFailed.value = false;
+  exhausted.value = false;
+  offset.value = batchSize;
+  await orderStore.refreshOrders();
+}
+
+async function loadOlder() {
+  if (busy.value || !mayHaveOlder.value) return;
+  loadingOlder.value = true;
+  olderFailed.value = false;
+  request = new AbortController();
+  const { signal } = request;
+  try {
+    const gateway = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8787';
+    const params = new URLSearchParams({ limit: String(batchSize), offset: String(offset.value) });
+    const response = await auth.authenticatedFetch(gateway + '/api/invoices?' + params, {
+      method: 'GET',
+      signal,
+    });
+    if (!response.ok) throw new Error();
+    const data = (await response.json()) as { invoices: InvoiceRow[]; total?: number };
+    if (signal.aborted) return;
+    const existing = new Set(orders.value.map((row) => row.id));
+    const previous = results.value.length;
+    for (const row of data.invoices) {
+      const id = row.order_id || row.id;
+      if (!id || existing.has(id)) continue;
+      existing.add(id);
+      older.value.push({
+        ...row,
+        id,
+        stripe_invoice_id: row.id,
+        stripe_status: row.status,
+        status: row.order_status,
+        order_date: row.created_at,
+        items: row.items || [],
+      });
+    }
+    offset.value += data.invoices.length;
+    // Legacy responses report a count for this batch only. ERP reports the grand total.
+    exhausted.value =
+      data.invoices.length < batchSize ||
+      (typeof data.total === 'number' && data.total > batchSize && data.total <= offset.value);
+    if (results.value.length > previous) goToPage(Math.floor(previous / pageSize.value) + 1);
+  } catch {
+    if (!signal.aborted) olderFailed.value = true;
+  } finally {
+    loadingOlder.value = false;
+  }
+}
+
+function formatDate(date: string | null) {
+  if (!date) return '—';
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime())
+    ? '—'
+    : parsed.toLocaleDateString(locale.value, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+const formatPrice = usePriceFormatter();
+function calculateSubtotal(order: HistoryRow) {
+  if (order.items.length)
+    return order.items.reduce((sum, item) => sum + (item.total_price || 0), 0);
+  return order.subtotal || 0;
+}
+
+function statusText(value: string) {
+  if (value === 'void') return t('orders.status.voided');
+  if (value === 'pending') return t('common.status.pending');
+  if (
+    [
+      'draft',
+      'open',
+      'paid',
+      'refunded',
+      'partially_refunded',
+      'sent',
+      'voided',
+      'uncollectible',
+    ].includes(value)
+  ) {
+    return t('orders.status.' + value);
+  }
+  return value;
+}
+function statusClass(value: string) {
+  if (value === 'paid') return 'bg-success-50 text-success-700';
+  if (['partially_refunded', 'open', 'sent'].includes(value))
+    return 'bg-warning-50 text-warning-800';
+  if (['void', 'voided', 'uncollectible'].includes(value)) return 'bg-danger-50 text-danger-800';
+  return 'bg-secondary-100 text-secondary-700';
+}
+
+onMounted(async () => {
+  await orderStore.subscribeToOrders();
+  initialLoad.value = false;
+});
 onUnmounted(() => {
+  request?.abort();
   orderStore.stopOrdersSubscription();
 });
 </script>

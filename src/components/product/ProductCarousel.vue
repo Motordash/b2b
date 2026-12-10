@@ -1,173 +1,173 @@
-<template>
-  <div class="relative overflow-hidden">
-    <!-- Header -->
-    <div class="flex justify-center items-center mb-6">
-      <h2 class="text-2xl font-bold text-gray-900 text-center w-full">{{ title }}</h2>
-      <div class="flex items-center space-x-2">
-        <!-- Navigation buttons -->
-        <button :disabled="!canScrollLeft"
-          class="p-2 rounded-full bg-white shadow-md hover:shadow-lg transition-shadow disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="canScrollLeft ? 'text-primary-600 hover:text-primary-700' : 'text-gray-400'" @click="scrollLeft">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <button :disabled="!canScrollRight"
-          class="p-2 rounded-full bg-white shadow-md hover:shadow-lg transition-shadow disabled:opacity-50 disabled:cursor-not-allowed"
-          :class="canScrollRight ? 'text-primary-600 hover:text-primary-700' : 'text-gray-400'" @click="scrollRight">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Loading state -->
-    <div v-if="loading" class="flex justify-center items-center h-64">
-      <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-    </div>
-
-    <!-- Error state -->
-    <div v-else-if="error" class="text-center py-8">
-      <p class="text-red-600 mb-4">{{ error }}</p>
-      <button class="btn-primary" @click="loadProducts">
-        {{ $t('productCarousel.tryAgain') }}
-      </button>
-    </div>
-
-    <!-- Empty state -->
-    <div v-else-if="products.length === 0" class="text-center py-8 text-gray-500">
-      <p>{{ $t('productCarousel.noProducts') }}</p>
-    </div>
-
-    <!-- Products carousel -->
-    <div v-else class="relative">
-      <div ref="carouselContainer" class="flex overflow-x-auto scrollbar-hide space-x-4 pb-4"
-        style="scroll-behavior: smooth" @scroll="updateScrollState">
-        <div v-for="product in products" :key="product.id" class="flex-none w-80 lg:w-72">
-          <ProductCard :product="product" @add-to-cart="handleAddToCart" />
-        </div>
-      </div>
-
-      <!-- Gradient overlays for visual scroll indication -->
-      <div v-if="canScrollLeft"
-        class="absolute left-0 top-0 bottom-4 w-8 bg-gradient-to-r from-white to-transparent pointer-events-none z-10">
-      </div>
-      <div v-if="canScrollRight"
-        class="absolute right-0 top-0 bottom-4 w-8 bg-gradient-to-l from-white to-transparent pointer-events-none z-10">
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline';
+import { useAuthStore } from '@/stores/auth';
+import type { ProductListResponse, ProductWithRelations } from '@/types/product';
 import ProductCard from './ProductCard.vue';
-import { useProductStore } from '../../stores/products';
-import type { Product, ProductFilter } from '../../types/product';
 
-interface Props {
-  title: string;
-  filters?: ProductFilter;
-  viewAllLink: string;
-  canOrder?: boolean;
-  comingSoonOnly?: boolean;
-}
+const auth = useAuthStore();
+const products = shallowRef<ProductWithRelations[]>([]);
+const rail = ref<HTMLElement>();
+const left = ref(false);
+const right = ref(false);
+const loading = ref(true);
+const failed = ref(false);
+const controller = new AbortController();
 
-const props = withDefaults(defineProps<Props>(), {
-  canOrder: false,
-  comingSoonOnly: false,
-});
-
-const productStore = useProductStore();
-const carouselContainer = ref<HTMLElement>();
-
-// State
-const products = ref<Product[]>([]);
-const loading = ref(false);
-const error = ref<string | null>(null);
-const canScrollLeft = ref(false);
-const canScrollRight = ref(false);
-
-// Load products
-const loadProducts = async () => {
+async function load() {
   loading.value = true;
-  error.value = null;
-
+  failed.value = false;
   try {
-    // Create filters with default limit
-    const filters: ProductFilter = {
-      ...props.filters,
-      limit: 8, // Show 8 products in carousel
-      sort_by: 'created_at', // Sort by newest first
-      sort_order: 'desc',
-    };
-
-    // Add comingSoon filter if specified
-    if (props.comingSoonOnly) {
-      filters.coming_soon = true;
-    }
-
-    await productStore.fetchProducts(filters);
-    products.value = [...productStore.products];
-  } catch (err) {
-    console.error('Error loading carousel products:', err);
-    error.value = 'Failed to load products';
+    const url = (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:5174').replace(
+      /\/$/,
+      ''
+    );
+    const response = await auth.authenticatedFetch(url + '/api/products?limit=8&offset=0', {
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('Catalogue request failed');
+    const data: ProductListResponse = await response.json();
+    if (!Array.isArray(data.products)) throw new Error('Invalid catalogue response');
+    products.value = data.products;
+  } catch {
+    failed.value = !controller.signal.aborted;
   } finally {
     loading.value = false;
-
-    // Update scroll state after products are loaded
-    await nextTick();
-    updateScrollState();
   }
-};
+}
 
-// Scroll functions
-const scrollLeft = () => {
-  if (carouselContainer.value) {
-    carouselContainer.value.scrollBy({ left: -320, behavior: 'smooth' });
-  }
-};
+function updateArrows() {
+  const el = rail.value;
+  left.value = !!el && el.scrollLeft > 1;
+  right.value = !!el && el.scrollWidth > el.clientWidth + el.scrollLeft + 1;
+}
 
-const scrollRight = () => {
-  if (carouselContainer.value) {
-    carouselContainer.value.scrollBy({ left: 320, behavior: 'smooth' });
-  }
-};
+function scroll(direction: number) {
+  const el = rail.value;
+  if (!el) return;
+  el.scrollBy({
+    left: direction * el.clientWidth,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
 
-// Update scroll button states
-const updateScrollState = () => {
-  if (!carouselContainer.value) return;
-
-  const container = carouselContainer.value;
-  canScrollLeft.value = container.scrollLeft > 0;
-  canScrollRight.value = container.scrollLeft < container.scrollWidth - container.clientWidth - 10;
-};
-
-// Handle add to cart from product card
-const handleAddToCart = (productId: string, quantity: number) => {
-  // This is handled by the ProductCard component itself
-  console.log(`Added product ${productId} with quantity ${quantity} to cart`);
-};
-
-onMounted(() => {
-  loadProducts();
-});
+useResizeObserver(rail, updateArrows);
+watch(products, () => nextTick(updateArrows));
+onMounted(load);
+onBeforeUnmount(() => controller.abort());
 </script>
 
+<template>
+  <section
+    v-if="loading || failed || products.length"
+    aria-labelledby="catalog-preview"
+    :aria-busy="loading"
+  >
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 id="catalog-preview" class="text-lg font-semibold tracking-tight">
+        {{ $t('navigation.products') }}
+      </h2>
+      <div class="flex items-center gap-3">
+        <RouterLink to="/products" class="portal-link"
+          >{{ $t('portal.allProducts') }} <ArrowRightIcon class="size-4" aria-hidden="true"
+        /></RouterLink>
+        <div v-if="left || right" class="hidden gap-1 sm:flex">
+          <button
+            type="button"
+            class="rail-arrow"
+            :aria-label="$t('portal.previous')"
+            :disabled="!left"
+            @click="scroll(-1)"
+          >
+            <ChevronLeftIcon class="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="rail-arrow"
+            :aria-label="$t('portal.next')"
+            :disabled="!right"
+            @click="scroll(1)"
+          >
+            <ChevronRightIcon class="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-if="failed"
+      role="alert"
+      class="rounded-xl border border-secondary-200 bg-white p-5 text-sm"
+    >
+      {{ $t('products.fetchError') }}
+      <button type="button" class="ml-2 font-semibold underline" @click="load">
+        {{ $t('portal.retry') }}
+      </button>
+    </div>
+    <div
+      v-else-if="loading"
+      class="grid auto-cols-[80%] grid-flow-col gap-4 overflow-hidden sm:auto-cols-[48%] lg:auto-cols-[32%] xl:auto-cols-[24%]"
+      role="status"
+    >
+      <span class="sr-only">{{ $t('products.header.loading') }}</span>
+      <div
+        v-for="i in 4"
+        :key="i"
+        class="h-80 animate-pulse rounded-xl border border-secondary-200 bg-white"
+      ></div>
+    </div>
+    <ProductCard v-else-if="products.length === 1 && products[0]" :product="products[0]" list />
+    <div
+      v-else
+      ref="rail"
+      class="catalog-rail relative grid snap-x snap-mandatory grid-flow-col gap-4 overflow-x-auto overscroll-x-contain pb-1"
+      @scroll.passive="updateArrows"
+    >
+      <ProductCard
+        v-for="product in products"
+        :key="product.id"
+        :product="product"
+        class="snap-start"
+      />
+    </div>
+  </section>
+</template>
+
 <style scoped>
-/* Hide scrollbar while maintaining scroll functionality */
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+.catalog-rail {
+  grid-auto-columns: min(85%, 21rem);
+  scrollbar-width: thin;
 }
-
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
+@media (min-width: 36rem) {
+  .catalog-rail {
+    grid-auto-columns: calc((100% - 1rem) / 2);
+  }
 }
-
-/* Ensure smooth scrolling on iOS */
-.scrollbar-hide {
-  -webkit-overflow-scrolling: touch;
+@media (min-width: 64rem) {
+  .catalog-rail {
+    grid-auto-columns: calc((100% - 2rem) / 3);
+  }
+}
+@media (min-width: 80rem) {
+  .catalog-rail {
+    grid-auto-columns: calc((100% - 3rem) / 4);
+  }
+}
+.rail-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--color-primary-700);
+  border: 1px solid var(--color-secondary-200);
+  background: white;
+  border-radius: 0.5rem;
+}
+.rail-arrow:enabled:hover {
+  border-color: var(--color-primary-400);
+}
+.rail-arrow:disabled {
+  opacity: 0.45;
 }
 </style>

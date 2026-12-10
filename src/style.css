@@ -269,7 +269,12 @@ body {
 .btn-primary {
   background: var(--color-brand-primary);
   color: var(--color-text-inverse);
-  padding: var(--spacing-sm) var(--spacing-lg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   transition:
@@ -315,27 +320,15 @@ body {
   border: 1px solid rgba(124, 58, 237, 0.25);
 }
 
-/* Global cursor pointer for clickable elements */
-button {
-  cursor: pointer !important;
-}
-
-/* For Vue.js event handlers - use attribute selectors that work */
-[data-clickable='true'],
-.cursor-pointer {
-  cursor: pointer !important;
-}
-
-/* Elements with hover states should have pointer cursor */
-.hover\:bg-blue-500,
-.hover\:text-blue-500,
-.hover\:text-blue-700,
-.hover\:bg-gray-50,
-.hover\:bg-gray-100,
-.hover\:bg-gray-200 {
+button:enabled,
+select:enabled,
+input[type='checkbox']:enabled {
   cursor: pointer;
 }
-
+button:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
 /* Rich Text HTML Content Styles */
 .html-content strong,
 .html-content b {
@@ -367,4 +360,125 @@ button {
 
 .html-content br {
   line-height: 1.5;
+}
+
+/* Shared layout for the portal, including screens without their own navigation. */
+html {
+  scroll-padding-top: 8rem;
+  scrollbar-gutter: stable;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+body {
+  background-color: var(--color-secondary-50);
+}
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background: var(--color-primary-200);
+  color: var(--color-primary-900);
+}
+
+.portal-width {
+  width: 100%;
+  max-width: 90rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .portal-width {
+    padding-inline: 1.5rem;
+  }
+}
+@media (min-width: 64rem) {
+  .portal-width {
+    padding-inline: 2.5rem;
+  }
+}
+
+.skip-content {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-160%);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: white;
+  color: var(--color-primary-800);
+}
+.skip-content:focus-visible {
+  transform: none;
+}
+
+.portal-popup {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  z-index: 50;
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  border: 1px solid var(--color-secondary-200);
+  border-radius: 0.75rem;
+  background-color: white;
+  box-shadow: var(--shadow-lg);
+}
+
+.portal-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.375;
+  color: var(--color-secondary-800);
+}
+.portal-option:hover,
+.portal-option:focus-visible {
+  background-color: var(--color-primary-50);
+  color: var(--color-primary-800);
+}
+
+.portal-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  color: var(--color-primary-600);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.portal-link:hover {
+  color: var(--color-primary-900);
+  text-decoration: underline;
+}
+.legal-page section {
+  padding-block: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.legal-page section + section {
+  border-top: 1px solid var(--color-secondary-200);
+}
+.legal-page article {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+@media (max-width: 40rem) {
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
 }

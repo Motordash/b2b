@@ -1,72 +1,84 @@
 <template>
-  <form class="space-y-6" @submit.prevent="handleLogin">
-    <div class="space-y-4">
-      <div>
-        <label for="login-email" class="block text-sm font-semibold text-gray-700 mb-2">
-          {{ $t('auth.emailAddress') }}
-        </label>
-        <input id="login-email" v-model="email" type="email" required :disabled="loading"
-          :placeholder="$t('auth.emailPlaceholder')"
-          class="w-full px-4 py-3 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500 transition-colors" />
-      </div>
-
-      <div>
-        <label for="login-password" class="block text-sm font-semibold text-gray-700 mb-2">
-          {{ $t('auth.password') }}
-        </label>
-        <input id="login-password" v-model="password" type="password" required :disabled="loading"
-          :placeholder="$t('auth.passwordPlaceholder')"
-          class="w-full px-4 py-3 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500 transition-colors" />
+  <form class="space-y-5" :aria-busy="loading" @submit.prevent="handleLogin">
+    <div>
+      <label for="login-email" class="mb-1.5 block text-sm font-medium text-secondary-800">
+        {{ $t('auth.emailAddress') }}
+      </label>
+      <input
+        id="login-email"
+        ref="emailInput"
+        v-model="email"
+        type="email"
+        name="email"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        :disabled="loading"
+        :placeholder="$t('auth.emailPlaceholder')"
+        class="block min-h-11 w-full rounded-lg border border-secondary-300 px-3 py-2 text-base placeholder:text-secondary-500 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 disabled:bg-secondary-50"
+      />
+    </div>
+    <div>
+      <label for="login-password" class="mb-1.5 block text-sm font-medium text-secondary-800">
+        {{ $t('auth.password') }}
+      </label>
+      <PasswordInput
+        id="login-password"
+        v-model="password"
+        name="password"
+        autocomplete="current-password"
+        required
+        :disabled="loading"
+        :placeholder="$t('auth.passwordPlaceholder')"
+      />
+      <div class="mt-1.5 text-right">
+        <button
+          type="button"
+          :disabled="loading || requestingReset"
+          class="min-h-9 text-sm font-medium text-primary-700 underline-offset-4 hover:underline disabled:opacity-60"
+          @click="handleForgotPassword"
+        >
+          {{ $t('auth.forgotPassword') }}
+        </button>
       </div>
     </div>
-
-    <!-- Forgot Password Link -->
-    <div class="text-right">
-      <button type="button" :disabled="loading || !email"
-        class="text-sm text-blue-600 hover:text-blue-500 font-medium disabled:text-gray-400 disabled:cursor-not-allowed transition-colors focus:outline-none focus:underline"
-        @click="handleForgotPassword">
-        {{ $t('auth.forgotPassword') }}
-      </button>
-    </div>
-
-    <button type="submit" :disabled="loading"
-      class="w-full bg-blue-600 text-white py-3 px-4 rounded-xl font-semibold hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg hover:shadow-xl">
-      <span v-if="loading" class="flex items-center justify-center">
-        <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none"
-          viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-          </path>
-        </svg>
-        {{ $t('auth.signingIn') }}
-      </span>
-      <span v-else>{{ $t('auth.loginButton') }}</span>
+    <p v-if="resetSent" role="status" class="rounded-lg bg-success-50 p-3 text-sm text-success-800">
+      {{ $t('auth.resetEmailSentMessage', { email }) }}
+    </p>
+    <button
+      type="submit"
+      :disabled="loading"
+      class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-800 disabled:opacity-60"
+    >
+      <ArrowPathIcon v-if="loading" aria-hidden="true" class="size-4 animate-spin" />
+      {{ $t(loading ? 'auth.signingIn' : 'auth.loginButton') }}
     </button>
   </form>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
+import { ArrowPathIcon } from '@heroicons/vue/24/outline';
 import { useAuthStore } from '../../stores/auth';
 import { useNotificationStore } from '../../stores/notifications';
 import { useI18n } from 'vue-i18n';
+import PasswordInput from './PasswordInput.vue';
 
 const { t } = useI18n();
-
-defineProps({
-  loading: {
-    type: Boolean,
-    required: true,
-  },
-});
-
-const emit = defineEmits(['login']);
+defineProps<{ loading: boolean }>();
+const emit = defineEmits<{ login: [credentials: { email: string; password: string }] }>();
 const authStore = useAuthStore();
 const notificationStore = useNotificationStore();
 
 const email = ref('');
 const password = ref('');
+const emailInput = ref<HTMLInputElement>();
+const requestingReset = ref(false);
+const resetSent = ref(false);
+watch(email, () => {
+  resetSent.value = false;
+});
 
 const handleLogin = () => {
   emit('login', { email: email.value, password: password.value });
@@ -74,19 +86,24 @@ const handleLogin = () => {
 
 const handleForgotPassword = async () => {
   if (!email.value.trim()) {
+    emailInput.value?.focus();
     await notificationStore.warning(t('auth.emailRequired'), t('auth.emailRequiredMessage'));
     return;
   }
-
+  if (requestingReset.value) return;
+  const recipient = email.value;
+  requestingReset.value = true;
   try {
-    await authStore.requestPasswordReset(email.value);
+    await authStore.requestPasswordReset(recipient);
+    resetSent.value = recipient === email.value;
     await notificationStore.success(
       t('auth.resetEmailSent'),
-      t('auth.resetEmailSentMessage', { email: email.value })
+      t('auth.resetEmailSentMessage', { email: recipient })
     );
-  } catch (error) {
-    console.error('Password reset request failed:', error);
+  } catch {
     await notificationStore.error(t('auth.resetFailed'), t('auth.resetFailedMessage'));
+  } finally {
+    requestingReset.value = false;
   }
 };
 </script>

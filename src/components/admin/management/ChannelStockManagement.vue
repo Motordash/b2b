@@ -1,216 +1,391 @@
 <template>
-  <section class="space-y-4" aria-labelledby="channel-stock-heading">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <h2 id="channel-stock-heading" class="text-2xl font-bold text-gray-900">Voorraadverdeling</h2>
-      <button type="button" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50" :disabled="loading || saving" @click="loadPage()">
-        Vernieuwen
-      </button>
-    </div>
-
-    <div class="grid gap-3 rounded-lg border border-gray-200 bg-white p-4 sm:grid-cols-2">
-      <label class="text-sm font-medium text-gray-700">
-        Artikel zoeken
-        <input v-model="search" type="search" maxlength="100" placeholder="Naam, TP-code of Shopify-variant" class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal text-gray-900 focus:border-primary-600 focus:outline-none focus:ring-1 focus:ring-primary-600" />
-      </label>
-      <label class="text-sm font-medium text-gray-700">
-        Verkoopvoorraad
-        <select v-model="filter" class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal text-gray-900">
-          <option value="">Alle verdelingen</option>
-          <option v-for="(label, mode) in labels" :key="mode" :value="mode">{{ label }}</option>
-        </select>
-      </label>
-    </div>
-
-    <p v-if="notice" role="status" class="rounded-md bg-primary-50 px-3 py-2 text-sm text-primary-900">{{ notice }}</p>
-    <p v-if="error" role="alert" class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{{ error }}</p>
-    <p v-if="loading && !items.length" role="status" class="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-      Artikelen laden…
+  <section class="space-y-4" :aria-label="t('management.stock')">
+    <p
+      v-if="notice && !items.some((row) => row.item === actionItem)"
+      role="status"
+      class="admin-note"
+    >
+      {{ notice }}
     </p>
-    <p v-else-if="!items.length && !error" class="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-      Geen artikelen gevonden.
-    </p>
-
-    <div v-if="items.length" class="overflow-x-auto rounded-lg border border-gray-200 bg-white" :aria-busy="loading">
-      <table class="w-full min-w-[750px] text-left text-sm">
-        <thead class="border-b border-gray-200 bg-gray-50 text-gray-600">
-          <tr>
-            <th scope="col" class="px-4 py-3 font-semibold">Artikel</th>
-            <th scope="col" class="px-4 py-3 font-semibold">Fysiek</th>
-            <th scope="col" class="px-4 py-3 font-semibold">Verdeling</th>
-            <th scope="col" class="px-4 py-3 font-semibold">B2B / B2C</th>
-            <th scope="col" class="px-4 py-3"><span class="sr-only">Acties</span></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100">
-          <tr v-for="row in items" :key="row.item">
-            <th scope="row" class="px-4 py-3 align-top font-medium text-gray-900">
-              {{ row.label }}
-              <span class="mt-1 block text-xs font-normal text-gray-500">{{ row.item }}</span>
-              <span v-if="!row.listed_b2b" class="mt-1 block text-xs font-normal text-gray-500">Buiten het B2B-aanbod</span>
-            </th>
-            <td class="px-4 py-3 align-top tabular-nums text-gray-700">{{ row.physical ?? '—' }}</td>
-            <td class="px-4 py-3 align-top">
-              <div v-if="draft?.item === row.item" class="flex items-center gap-2">
-                <select v-model="draft.mode" :aria-label="`Verdeling voor ${row.item}`" class="rounded-md border border-gray-300 bg-white px-2 py-1.5">
-                  <option v-for="(label, mode) in labels" :key="mode" :value="mode">{{ label }}</option>
-                </select>
-                <input v-if="needsValue(draft.mode)" v-model.number="draft.value" type="number" min="0" step="1" :max="draft.mode === 'B2B_PERCENT' ? 100 : 1000000" :aria-label="draft.mode === 'B2B_PERCENT' ? 'B2B-percentage' : 'Aantal stuks voor B2B'" class="w-20 rounded-md border border-gray-300 px-2 py-1.5" @keydown.enter="save(row)" />
-              </div>
-              <template v-else>
-                <span class="font-medium text-gray-900">{{ labels[row.mode] ?? row.mode }}</span>
-                <span v-if="needsValue(row.mode)" class="ml-1 text-gray-600">{{ row.value }}{{ row.mode === 'B2B_PERCENT' ? '%' : ' stuks' }}</span>
-              </template>
-              <span v-if="row.state !== 'active'" class="mt-1 block text-xs text-amber-800">
-                {{ row.state === 'pending' ? 'Wacht op Shopify' : 'Shopify-publicatie nog niet ingericht' }}
-              </span>
-            </td>
-            <td class="px-4 py-3 align-top tabular-nums text-gray-700">
-              <span v-if="row.mode === 'SHARED' && row.b2b !== null">{{ row.b2b }} gedeeld</span>
-              <span v-else>{{ row.b2b ?? '—' }} / {{ row.b2c ?? '—' }}</span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right align-top">
-              <template v-if="draft?.item === row.item">
-                <button type="button" class="rounded-md bg-primary-700 px-3 py-1.5 font-medium text-white hover:bg-primary-800 disabled:opacity-50" :disabled="saving || !validDraft" @click="save(row)">Opslaan</button>
-                <button type="button" class="ml-2 py-1.5 text-gray-600 hover:text-gray-900" :disabled="saving" @click="draft = null">Annuleren</button>
-              </template>
-              <template v-else>
-                <button type="button" class="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50" :disabled="saving || loading" :aria-label="`Wijzig ${row.item}`" @click="edit(row)">Wijzigen</button>
-                <button v-if="row.state === 'pending'" type="button" class="ml-2 text-primary-700 underline hover:text-primary-900 disabled:opacity-50" :disabled="saving || loading" @click="save(row, true)">Opnieuw publiceren</button>
-              </template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="admin-panel">
+      <AdminToolbar
+        v-model="search"
+        :maxlength="100"
+        :disabled="locked"
+        :placeholder="t('management.stockSearch')"
+        :active="Boolean(filter)"
+      >
+        <label class="admin-label">
+          {{ t('management.allocation') }}
+          <select v-model="filter" class="admin-input" :disabled="locked">
+            <option value="">{{ t('management.allAllocations') }}</option>
+            <option v-for="mode in modes" :key="mode" :value="mode">
+              {{ t('management.' + mode) }}
+            </option>
+          </select>
+        </label>
+        <button
+          v-if="search || filter"
+          type="button"
+          class="admin-quiet"
+          :disabled="locked"
+          @click="
+            search = '';
+            filter = '';
+          "
+        >
+          {{ t('management.clear') }}
+        </button>
+        <template #actions
+          ><button type="button" class="admin-btn" :disabled="loading || locked" @click="reload">
+            <ArrowPathIcon
+              aria-hidden="true"
+              class="size-4"
+              :class="{ 'animate-spin': loading }"
+            />{{ t('management.refresh') }}
+          </button></template
+        >
+      </AdminToolbar>
+      <div ref="results" tabindex="-1" class="admin-results" :aria-busy="loading">
+        <StockPager
+          class="admin-page-top"
+          :depth="history.length"
+          :next="next"
+          :busy="locked || loading"
+          @first="move([])"
+          @previous="move(history.slice(0, -1))"
+          @next="next && move([...history, next])"
+        />
+        <div
+          v-if="failed"
+          class="admin-alert m-4 flex flex-wrap items-center justify-between gap-2"
+          role="alert"
+        >
+          {{ t('management.stockError') }}
+          <button type="button" class="admin-btn" @click="refresh">
+            {{ t('categories.tryAgain') }}
+          </button>
+        </div>
+        <p v-else-if="loading" role="status" class="admin-message">
+          {{ t('common.actions.loading') }}
+        </p>
+        <p v-else-if="!items.length" class="admin-message" role="status">
+          {{ t('management.noProducts') }}
+        </p>
+        <table v-else class="admin-table" :aria-label="t('management.stock')">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('management.article') }}</th>
+              <th scope="col" class="text-right">{{ t('management.physical') }}</th>
+              <th scope="col">{{ t('management.allocation') }}</th>
+              <th scope="col" class="whitespace-nowrap">B2B / B2C</th>
+              <th scope="col">
+                <span class="sr-only">{{ t('management.actions') }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in items"
+              :key="row.item"
+              :class="{ 'bg-primary-50': draft?.item === row.item }"
+            >
+              <th scope="row" class="admin-wide text-left font-semibold text-secondary-900">
+                {{ row.label }}
+                <div
+                  class="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal text-secondary-500"
+                >
+                  <span class="font-mono">{{ row.item }}</span>
+                  <span
+                    v-if="!row.listed_b2b"
+                    class="rounded bg-secondary-100 px-2 py-0.5 text-secondary-600"
+                    >{{ t('management.unlisted') }}</span
+                  >
+                </div>
+              </th>
+              <td class="max-md:order-1 md:text-right" :data-label="t('management.physical')">
+                {{ row.physical ?? '—' }}
+              </td>
+              <td class="admin-wide max-md:order-3" :data-label="t('management.allocation')">
+                <div v-if="draft?.item === row.item" class="flex flex-wrap items-center gap-2">
+                  <select
+                    v-model="draft.mode"
+                    :aria-label="t('management.allocationFor', { code: row.item })"
+                    class="admin-input flex-1"
+                    :disabled="saving"
+                  >
+                    <option v-for="mode in modes" :key="mode" :value="mode">
+                      {{ t('management.' + mode) }}
+                    </option>
+                  </select>
+                  <label v-if="needsValue(draft.mode)" class="flex items-center gap-1">
+                    <input
+                      v-model.number="draft.value"
+                      class="admin-input max-w-24"
+                      type="number"
+                      inputmode="numeric"
+                      min="0"
+                      step="1"
+                      :max="draft.mode === 'B2B_PERCENT' ? 100 : 1000000"
+                      :aria-label="
+                        t(
+                          draft.mode === 'B2B_PERCENT'
+                            ? 'management.percent'
+                            : 'management.quantity'
+                        )
+                      "
+                      :aria-invalid="!validDraft"
+                      :disabled="saving"
+                      @keydown.enter="save(row)"
+                    />
+                    {{ draft.mode === 'B2B_PERCENT' ? '%' : t('management.units') }}
+                  </label>
+                  <p v-if="!validDraft" class="w-full text-xs text-danger-700" role="alert">
+                    {{ t('management.stockInvalid') }}
+                  </p>
+                </div>
+                <template v-else>
+                  <span class="font-medium text-secondary-900">{{
+                    t('management.' + row.mode)
+                  }}</span>
+                  <span v-if="needsValue(row.mode)" class="ml-1 text-secondary-600"
+                    >{{ row.value
+                    }}{{ row.mode === 'B2B_PERCENT' ? '%' : ' ' + t('management.units') }}</span
+                  >
+                </template>
+                <span v-if="row.state !== 'active'" class="mt-1 block text-xs text-warning-800">{{
+                  t(row.state === 'pending' ? 'management.syncPending' : 'management.syncMissing')
+                }}</span>
+              </td>
+              <td class="max-md:order-2 lg:whitespace-nowrap" data-label="B2B / B2C">
+                <span v-if="row.mode === 'SHARED' && row.b2b !== null">{{
+                  t('management.shared', { qty: row.b2b })
+                }}</span>
+                <span v-else class="whitespace-nowrap"
+                  >{{ row.b2b ?? '—' }} / {{ row.b2c ?? '—' }}</span
+                >
+              </td>
+              <td class="admin-wide max-md:order-4">
+                <div class="admin-row-actions flex flex-wrap items-center justify-end gap-2">
+                  <template v-if="draft?.item === row.item">
+                    <button
+                      type="button"
+                      class="admin-quiet"
+                      :disabled="saving"
+                      @click="
+                        draft = null;
+                        error = '';
+                      "
+                    >
+                      {{ t('common.actions.cancel') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="admin-primary"
+                      :disabled="saving || !validDraft"
+                      @click="save(row)"
+                    >
+                      {{ t(saving ? 'management.saving' : 'common.actions.save') }}
+                    </button>
+                  </template>
+                  <template v-else>
+                    <button
+                      v-if="row.state === 'pending'"
+                      type="button"
+                      class="admin-quiet"
+                      :disabled="locked || loading"
+                      @click="save(row, true)"
+                    >
+                      {{ t('management.republish') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="admin-btn"
+                      :disabled="locked || loading"
+                      :aria-label="t('management.editFor', { code: row.item })"
+                      @click="edit(row)"
+                    >
+                      {{ t('common.actions.edit') }}
+                    </button>
+                  </template>
+                </div>
+                <p
+                  v-if="notice && actionItem === row.item"
+                  role="status"
+                  class="mt-2 text-xs text-success-700"
+                >
+                  {{ notice }}
+                </p>
+                <p v-if="error && actionItem === row.item" role="alert" class="admin-alert mt-2">
+                  {{ error }}
+                </p>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <StockPager
+        class="admin-pagination"
+        :depth="history.length"
+        :next="next"
+        :busy="locked || loading"
+        @first="move([])"
+        @previous="move(history.slice(0, -1))"
+        @next="next && move([...history, next])"
+      />
     </div>
-
-    <nav v-if="history.length || next" class="flex justify-end gap-2" aria-label="Artikelenpagina's">
-      <button type="button" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:opacity-50" :disabled="!history.length || loading || saving" @click="previousPage">Vorige</button>
-      <button type="button" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:opacity-50" :disabled="!next || loading || saving" @click="nextPage">Volgende</button>
-    </nav>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import StockPager from '../StockPager.vue';
+import { ArrowPathIcon } from '@heroicons/vue/24/outline';
 import type { ChannelMode, ChannelPolicy, ChannelPolicyPage } from '@b2b/types';
 import { useAuthStore } from '../../../stores/auth';
+import AdminToolbar from '../AdminToolbar.vue';
+import { useListRequest, useResultsFocus } from '../listing';
 
+const { t } = useI18n();
 const emit = defineEmits<{ unsupported: [] }>();
 const auth = useAuthStore();
 const endpoint = `${import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:5174'}/api/commerce/operator/channel-stock`;
-const labels: Record<ChannelMode, string> = {
-  B2C_ONLY: 'Alleen B2C',
-  SHARED: 'Gedeelde voorraad',
-  B2B_PERCENT: 'Percentage voor B2B',
-  B2B_UNITS: 'Vast aantal voor B2B',
-};
-const selectedItem = useRoute().query.item;
+const modes: ChannelMode[] = ['B2C_ONLY', 'SHARED', 'B2B_PERCENT', 'B2B_UNITS'];
+const route = useRoute();
+const selectedItem = route.query.item;
 const search = ref(typeof selectedItem === 'string' ? selectedItem : '');
 const filter = ref('');
 const items = ref<ChannelPolicy[]>([]);
 const next = ref<string | null>(null);
-const after = ref('');
+
 const history = ref<string[]>([]);
-const loading = ref(false);
+
 const saving = ref(false);
 const notice = ref('');
 const error = ref('');
-const draft = ref<{item: string; mode: ChannelMode; value: number | string} | null>(null);
-let request: AbortController | undefined;
-let debounce: ReturnType<typeof setTimeout> | undefined;
-
+const draft = ref<{ item: string; mode: ChannelMode; value: number | string } | null>(null);
 function needsValue(mode: ChannelMode) {
   return mode === 'B2B_PERCENT' || mode === 'B2B_UNITS';
 }
 
 const validDraft = computed(() => {
   if (!draft.value) return false;
-  const {mode, value} = draft.value;
-  return !needsValue(mode) || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= (mode === 'B2B_PERCENT' ? 100 : 1000000));
+  const { mode, value } = draft.value;
+  return (
+    !needsValue(mode) ||
+    (typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value <= (mode === 'B2B_PERCENT' ? 100 : 1000000))
+  );
 });
 
-async function loadPage() {
-  request?.abort();
-  const active = new AbortController();
-  request = active;
-  loading.value = true;
-  error.value = '';
-  const params = new URLSearchParams({q: search.value.trim(), mode: filter.value, after: after.value});
-  try {
-    const response = await auth.authenticatedFetch(`${endpoint}?${params}`, {signal: active.signal});
-    if (active.signal.aborted) return;
-    if (response.status === 404) {
-      emit('unsupported');
-      return;
-    }
-    if (!response.ok) throw new Error('ERPNext kon de voorraadverdeling niet ophalen.');
-    const page: ChannelPolicyPage = await response.json();
-    if (active.signal.aborted) return;
-    items.value = page.items;
-    next.value = page.next;
-    draft.value = null;
-  } catch (problem) {
-    if (!active.signal.aborted) error.value = problem instanceof Error ? problem.message : 'Laden mislukt.';
-  } finally {
-    if (request === active) loading.value = false;
+const locked = computed(() => saving.value || !!draft.value);
+const actionItem = ref('');
+const { focusResults } = useResultsFocus();
+
+// The stock API has cursors and no total. Commit navigation only once the
+// requested page arrives, so a failed request can be retried without skipping rows.
+let target: string[] = [];
+const { loading, failed, refresh, schedule } = useListRequest(async (signal) => {
+  const cursors = target;
+  const params = new URLSearchParams({
+    q: search.value.trim(),
+    mode: filter.value,
+    after: cursors[cursors.length - 1] ?? '',
+  });
+  const response = await auth.authenticatedFetch(endpoint + '?' + params, { signal });
+  if (signal.aborted) return;
+  if (response.status === 404) {
+    emit('unsupported');
+    return;
   }
+  if (!response.ok) throw new Error();
+  const page: ChannelPolicyPage = await response.json();
+  if (signal.aborted) return;
+  if (!Array.isArray(page?.items) || (page.next != null && typeof page.next !== 'string'))
+    throw new Error();
+  if (!page.items.length && cursors.length) {
+    target = cursors.slice(0, -1);
+    await refresh();
+    return;
+  }
+  history.value = cursors;
+  items.value = page.items;
+  next.value = page.next;
+  draft.value = null;
+});
+
+function reload() {
+  error.value = notice.value = '';
+  target = history.value;
+  void refresh();
 }
 
-function previousPage() {
-  after.value = history.value.pop() ?? '';
-  void loadPage();
-}
-
-function nextPage() {
-  if (!next.value) return;
-  history.value.push(after.value);
-  after.value = next.value;
-  void loadPage();
+async function move(cursors: string[]) {
+  if (locked.value || loading.value) return;
+  target = cursors;
+  notice.value = error.value = '';
+  await refresh();
+  if (!loading.value) await focusResults();
 }
 
 function edit(row: ChannelPolicy) {
   error.value = '';
   notice.value = '';
-  draft.value = {item: row.item, mode: row.mode, value: row.value};
+  draft.value = { item: row.item, mode: row.mode, value: row.value };
 }
 
 async function save(row: ChannelPolicy, retry = false) {
   if (saving.value || (!retry && (!validDraft.value || draft.value?.item !== row.item))) return;
   const mode = retry ? row.mode : draft.value!.mode;
   const value = needsValue(mode) ? Number(retry ? row.value : draft.value!.value) : 0;
+  actionItem.value = row.item;
   saving.value = true;
   notice.value = '';
   error.value = '';
   try {
     const response = await auth.authenticatedFetch(`${endpoint}/${encodeURIComponent(row.item)}`, {
       method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({mode, value, revision: row.revision}),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, value, revision: row.revision }),
     });
-    if (response.status === 409) throw new Error('Dit artikel is intussen gewijzigd of heeft een lopende publicatie. Vernieuw de lijst.');
-    if (response.status === 422) throw new Error('Controleer de verdeling en de ingevoerde waarde.');
-    if (!response.ok) throw new Error('ERPNext kon het opslaan niet bevestigen. Vernieuw de lijst vóór je het opnieuw probeert.');
-    const result: {item: ChannelPolicy} = await response.json();
+    if (response.status === 409) throw new Error(t('management.stockConflict'));
+    if (response.status === 422) throw new Error(t('management.stockInvalid'));
+    if (!response.ok) throw new Error(t('management.stockUnconfirmed'));
+    const result: { item: ChannelPolicy } = await response.json();
     draft.value = null;
     const saved = result.item;
-    if (filter.value && filter.value !== saved.mode) await loadPage();
-    else items.value = items.value.map(item => item.item === saved.item ? saved : item);
-    notice.value = `${saved.item} opgeslagen in ERPNext.${saved.state === 'active' ? '' : ' De verdeling wacht nog op Shopify.'}`;
+    if (filter.value && filter.value !== saved.mode) await refresh();
+    else items.value = items.value.map((item) => (item.item === saved.item ? saved : item));
+    notice.value =
+      t('management.stockSaved', { code: saved.item }) +
+      (saved.state === 'active' ? '' : ' ' + t('management.syncPending') + '.');
   } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : 'Opslaan mislukt.';
+    error.value = problem instanceof Error ? problem.message : t('management.saveError');
   } finally {
     saving.value = false;
   }
 }
 
 watch([search, filter], () => {
-  clearTimeout(debounce);
-  request?.abort();
-  history.value = [];
-  after.value = '';
-  debounce = setTimeout(() => { void loadPage(); }, 250);
+  history.value = target = [];
+  next.value = null;
+  notice.value = error.value = '';
+  schedule();
 });
-onMounted(() => { void loadPage(); });
-onUnmounted(() => { clearTimeout(debounce); request?.abort(); });
+
+// KeepAlive can bring back an already-mounted stock tab for a different article.
+watch(
+  () => route.query.item,
+  (item, previous) => {
+    if (route.query.tab !== 'stock' || item === previous || saving.value) return;
+    draft.value = null;
+    filter.value = '';
+    search.value = typeof item === 'string' ? item : '';
+  }
+);
+onMounted(refresh);
 </script>

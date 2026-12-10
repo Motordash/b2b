@@ -1,156 +1,22 @@
-<template>
-  <div
-    class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden h-full flex flex-col border border-gray-200">
-    <RouterLink :to="{ name: 'ProductDetail', params: { id: product.id } }"
-      class="flex flex-col flex-grow focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-      <!-- Product Image -->
-      <div class="relative bg-secondary-200">
-        <img v-if="product.image_url" :src="product.image_url" :alt="product.name"
-          class="w-full h-56 object-contain bg-white" @error="handleImageError" />
-        <div v-else class="w-full h-56 bg-gray-100 flex items-center justify-center">
-          <svg class="w-12 h-12 text-secondary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-        </div>
-      </div>
-
-      <!-- Product Info -->
-      <div class="p-4 flex flex-col flex-grow">
-        <div class="flex flex-col space-y-2 mb-2">
-          <!-- Title with tooltip for full text -->
-          <h3
-            class="text-base sm:text-lg font-bold text-gray-900 line-clamp-2 hover:text-primary-600 transition-colors cursor-help group relative"
-            :title="product.name">
-            {{ product.name }}
-            <!-- Tooltip on hover for long titles -->
-            <span
-              class="invisible group-hover:visible absolute left-0 top-full mt-1 w-max max-w-xs bg-gray-900 text-white text-xs rounded-lg py-2 px-3 z-10 shadow-xl">
-              {{ product.name }}
-            </span>
-          </h3>
-
-          <!-- Badges stacked below title -->
-          <div v-if="product.coming_soon || !product.in_stock" class="flex">
-            <span v-if="product.coming_soon"
-              class="bg-warning-100 text-warning-800 border border-warning-200 text-xs font-bold px-2.5 py-1 rounded-full">
-              {{ $t('products.card.comingSoon') }}
-            </span>
-            <span v-else-if="product.in_stock == 0"
-              class="bg-danger-100 text-danger-800 border border-danger-200 text-xs font-bold px-2.5 py-1 rounded-full">
-              {{ $t('products.card.outOfStock') }}
-            </span>
-          </div>
-        </div>
-
-        <p class="text-gray-600 text-sm mb-3 line-clamp-2 flex-shrink-0 html-content"
-          v-html="truncateHtml(product.description || '', 100)"></p>
-
-        <!-- Pricing -->
-        <div class="mb-4 flex-shrink-0">
-          <div class="flex items-baseline space-x-2">
-            <span class="text-2xl font-bold text-primary-700">
-              €{{ formatPrice(product.price) }}
-            </span>
-            <span v-if="product.original_price && product.original_price > product.price"
-              class="text-sm text-gray-500 line-through">
-              €{{ formatPrice(product.original_price) }}
-            </span>
-          </div>
-          <p class="text-sm text-gray-600 font-medium mt-1">
-            {{ product.unit || $t('products.card.perPiece') }}
-          </p>
-        </div>
-
-        <!-- Product Details -->
-        <div class="space-y-1 mb-4 flex-grow">
-          <div v-if="categoryName" class="flex items-center text-sm text-gray-600">
-            <span class="font-medium">{{ $t('products.card.category') }}:</span>
-            <span class="ml-1">{{ categoryName }}</span>
-          </div>
-          <div v-if="product.b2b_sku" class="flex items-center text-sm text-gray-600">
-            <span class="font-medium">{{ $t('products.card.sku') }}:</span>
-            <span class="ml-1 font-mono text-primary-700">{{ product.b2b_sku }}</span>
-          </div>
-          <div v-if="product.barcode" class="flex items-center text-sm text-gray-600">
-            <span class="font-medium">{{ $t('productDetail.barcode') }}:</span>
-            <span class="ml-1 font-mono text-gray-800">{{ product.barcode }}</span>
-          </div>
-          <div v-if="product.min_order_quantity" class="flex items-center text-sm text-gray-600">
-            <span class="font-medium">{{ $t('products.card.minOrder') }}:</span>
-            <span class="ml-1">{{ product.min_order_quantity }}
-              {{ product.unit || $t('products.card.pieces') }}</span>
-          </div>
-        </div>
-      </div>
-    </RouterLink>
-
-    <!-- Actions -->
-    <div class="px-4 pb-4 pt-0 flex flex-col space-y-2">
-      <!-- Quantity Selector -->
-      <div class="flex items-center justify-between space-x-2 bg-gray-50 p-3 rounded-lg border border-gray-200">
-        <label class="text-sm font-semibold text-gray-700">{{ $t('products.card.quantity') }}:</label>
-        <div class="flex items-center border-2 border-primary-200 rounded-lg bg-white overflow-hidden">
-          <button :disabled="quantity <= minSelectableQuantity || product.coming_soon === 1"
-            class="px-3 py-2 text-primary-600 hover:bg-primary-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-bold"
-            @click="decreaseQuantity">
-            -
-          </button>
-          <input v-model.number="quantity" type="number" :min="minInputValue" :max="maxInputValue"
-            :disabled="maxAddableQuantity <= 0 || product.coming_soon === 1"
-            class="w-14 px-2 py-2 text-center border-0 focus:ring-0 font-bold text-gray-900" @blur="validateQuantity" />
-          <button :disabled="quantity >= maxAddableQuantity || product.coming_soon === 1"
-            class="px-3 py-2 text-primary-600 hover:bg-primary-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-bold"
-            @click="increaseQuantity">
-            +
-          </button>
-        </div>
-      </div>
-
-      <!-- Add to Cart Button -->
-      <button :disabled="product.coming_soon === 1 ||
-        product.in_stock === 0 ||
-        isLoading ||
-        maxAddableQuantity <= 0
-        " :class="[
-          product.coming_soon === 1 || product.in_stock === 0 || maxAddableQuantity <= 0
-            ? 'bg-gray-200 cursor-not-allowed text-gray-500'
-            : 'bg-primary-600 hover:bg-primary-700 shadow-sm hover:shadow-md',
-          'w-full text-white py-2.5 px-4 rounded-md transition-colors duration-150 flex items-center justify-center font-medium text-sm',
-        ]" @click="addToCart">
-        <svg v-if="isLoading" class="animate-spin -ml-1 mr-3 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-          </path>
-        </svg>
-        <span v-if="isLoading">{{ $t('products.card.adding') }}</span>
-        <span v-else-if="product.coming_soon">{{ $t('products.card.comingSoon') }}</span>
-        <span v-else-if="!product.in_stock">{{ $t('products.card.outOfStock') }}</span>
-        <span v-else-if="maxAddableQuantity <= 0">{{ $t('products.card.outOfStock') }}</span>
-        <span v-else-if="isInCart">{{ $t('products.card.addedToCart') }}</span>
-        <span v-else>{{ $t('products.card.addToCart') }}</span>
-      </button>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useCartStore } from '../../stores/cart';
 import { useCategoryStore } from '../../stores/categories';
 import { useNotificationStore } from '../../stores/notifications';
-import { truncateHtml } from '../../utils/htmlUtils';
+import { CheckIcon, PhotoIcon, ShoppingCartIcon } from '@heroicons/vue/24/outline';
+import { priceFormatter } from '@/utils/price';
+import QuantityInput from './QuantityInput.vue';
+import StockLabel from './StockLabel.vue';
 import type { Product, CartItem } from '../../types';
 
 interface Props {
   product: Product;
-  canOrder?: boolean;
+  list?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  canOrder: false,
+  list: false,
 });
 
 const emit = defineEmits<{
@@ -160,7 +26,11 @@ const emit = defineEmits<{
 const cartStore = useCartStore();
 const categoryStore = useCategoryStore();
 const notificationStore = useNotificationStore();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const currency = computed(() => priceFormatter(locale.value));
+const failedImage = ref('');
+const inCart = computed(() => cartStore.getItemQuantity(props.product.id));
+const unavailable = computed(() => !props.product.in_stock || !!props.product.coming_soon);
 
 const minOrder = computed(() => props.product.min_order_quantity || 1);
 
@@ -168,7 +38,7 @@ const minOrder = computed(() => props.product.min_order_quantity || 1);
 const categoryName = computed(() => {
   if (!props.product.category_id) return null;
   const category = categoryStore.categories.find((cat) => cat.id === props.product.category_id);
-  return category?.name || props.product.category_id;
+  return category?.name;
 });
 
 const remainingCapacity = computed(() => cartStore.getRemainingQuantity(props.product));
@@ -200,13 +70,6 @@ const minInputValue = computed(() => {
 const quantity = ref(0);
 const isLoading = ref(false);
 
-// Check if product is already in cart
-const isInCart = computed(() => cartStore.isInCart(props.product.id));
-
-const formatPrice = (price: number) => {
-  return price.toFixed(2);
-};
-
 const validateQuantity = () => {
   const max = maxAddableQuantity.value;
   if (max <= 0) {
@@ -219,23 +82,8 @@ const validateQuantity = () => {
   quantity.value = clamped;
 };
 
-const increaseQuantity = () => {
-  const max = maxAddableQuantity.value;
-  if (max <= 0) return;
-  if (quantity.value < max) {
-    quantity.value++;
-  }
-};
-
-const decreaseQuantity = () => {
-  const min = minSelectableQuantity.value;
-  if (quantity.value > min) {
-    quantity.value--;
-  }
-};
-
 const addToCart = async () => {
-  if (!props.product.in_stock || props.product.coming_soon || maxAddableQuantity.value <= 0) return;
+  if (unavailable.value || maxAddableQuantity.value <= 0 || isLoading.value) return;
 
   isLoading.value = true;
   try {
@@ -265,31 +113,20 @@ const addToCart = async () => {
     } else {
       await notificationStore.success(
         t('productDetail.addedToCart'),
-        t('cart.items', { count: cartStore.item_count })
+        `${result.appliedQuantity} × ${cartItem.product.name}`,
+        { duration: 3000 }
       );
     }
 
     // Emit for backwards compatibility with parent components that might listen
     emit('addToCart', props.product.id, result.appliedQuantity);
 
-    // Reset quantity to minimum after a short delay
-    setTimeout(() => {
-      if (maxAddableQuantity.value <= 0) {
-        quantity.value = 0;
-      } else {
-        quantity.value = minSelectableQuantity.value;
-      }
-    }, 500);
-  } catch (error) {
-    console.error('Error adding to cart:', error);
+    quantity.value = minSelectableQuantity.value;
+  } catch {
+    await notificationStore.error(t('productDetail.addToCart'), t('common.messages.error'));
   } finally {
     isLoading.value = false;
   }
-};
-
-const handleImageError = (event: Event) => {
-  const target = event.target as HTMLImageElement;
-  target.style.display = 'none';
 };
 
 watch(
@@ -311,12 +148,160 @@ watch(
 );
 </script>
 
+<template>
+  <article
+    class="group flex min-w-0 rounded-xl border border-secondary-200 bg-white transition-colors hover:border-primary-300"
+    :class="
+      list
+        ? 'flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center lg:gap-6'
+        : 'h-full flex-col p-4'
+    "
+  >
+    <RouterLink
+      :to="{ name: 'ProductDetail', params: { id: product.id } }"
+      class="flex min-w-0 flex-1 gap-3 rounded-lg"
+      :class="list ? 'items-center sm:gap-5' : 'flex-col'"
+    >
+      <div
+        class="grid shrink-0 place-items-center rounded-lg bg-white"
+        :class="list ? 'size-20 sm:size-24' : 'h-44 w-full p-1'"
+      >
+        <img
+          v-if="product.image_url && product.image_url !== failedImage"
+          :src="product.image_url"
+          alt=""
+          class="h-full min-h-0 w-full object-contain"
+          loading="lazy"
+          decoding="async"
+          @error="failedImage = product.image_url || ''"
+        />
+        <div v-else class="flex size-full items-center justify-center rounded-lg bg-secondary-50">
+          <PhotoIcon aria-hidden="true" class="size-9 text-secondary-400" />
+        </div>
+      </div>
+      <div class="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+        <div class="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span
+            v-if="product.b2b_sku"
+            class="break-all font-mono text-xs font-medium text-secondary-600"
+          >
+            <span class="sr-only">{{ $t('products.card.sku') }}</span> {{ product.b2b_sku }}
+          </span>
+          <StockLabel :product="product" />
+        </div>
+        <h3
+          :title="product.name"
+          class="line-clamp-2 text-base leading-snug font-semibold text-secondary-900 group-hover:text-primary-600 [overflow-wrap:anywhere]"
+        >
+          {{ product.name }}
+        </h3>
+        <p
+          v-if="product.brand || categoryName || product.barcode"
+          class="max-w-full truncate text-xs text-secondary-600"
+        >
+          {{ [product.brand, categoryName, product.barcode].filter(Boolean).join(' · ') }}
+        </p>
+      </div>
+    </RouterLink>
+
+    <div
+      class="flex min-w-0 gap-3"
+      :class="
+        list ? 'flex-col sm:flex-row sm:items-center sm:justify-between lg:gap-6' : 'mt-4 flex-col'
+      "
+    >
+      <div class="min-w-0" :class="list ? 'lg:w-48 lg:text-right' : ''">
+        <div
+          class="flex flex-wrap items-baseline gap-x-1.5 text-xs text-secondary-600"
+          :class="{ 'lg:justify-end': list }"
+        >
+          <span class="text-xl font-semibold tracking-tight text-secondary-900 tabular-nums">{{
+            currency.format(product.price)
+          }}</span>
+          <del
+            v-if="product.original_price && product.original_price > product.price"
+            class="tabular-nums"
+            >{{ currency.format(product.original_price) }}</del
+          >
+          <span>{{
+            $t('productDetail.per', {
+              unit:
+                !product.unit || product.unit === 'Nos' ? $t('productDetail.piece') : product.unit,
+            })
+          }}</span>
+        </div>
+        <div
+          v-if="
+            (product.min_order_quantity && product.min_order_quantity > 1) ||
+            (inCart && maxAddableQuantity > 0)
+          "
+          class="mt-1 flex flex-wrap gap-x-3 text-xs text-secondary-600"
+          :class="{ 'lg:justify-end': list }"
+        >
+          <span v-if="product.min_order_quantity && product.min_order_quantity > 1">{{
+            $t('catalog.minimum', { count: product.min_order_quantity })
+          }}</span>
+          <span v-if="inCart && maxAddableQuantity > 0" class="font-medium text-success-700">{{
+            $t('catalog.inCart', { count: inCart })
+          }}</span>
+        </div>
+      </div>
+
+      <div class="purchase" :class="list ? 'sm:w-[17rem]' : ''">
+        <RouterLink
+          v-if="unavailable"
+          :to="{ name: 'ProductDetail', params: { id: product.id } }"
+          class="flex min-h-11 items-center justify-center rounded-lg border border-secondary-300 px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50"
+        >
+          {{ $t('catalog.viewProduct') }}
+        </RouterLink>
+        <p
+          v-else-if="inCart && maxAddableQuantity <= 0"
+          class="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-success-50 px-2 text-center text-sm font-medium text-success-700"
+          role="status"
+        >
+          <CheckIcon class="size-5 shrink-0" aria-hidden="true" />
+          {{ $t('catalog.inCart', { count: inCart }) }}
+        </p>
+        <div v-else class="flex items-center gap-2">
+          <QuantityInput
+            v-model="quantity"
+            :label="product.name"
+            :min="minInputValue"
+            :max="maxInputValue"
+            :disabled="isLoading || maxAddableQuantity <= 0"
+          />
+          <button
+            type="button"
+            :disabled="isLoading || maxAddableQuantity <= 0"
+            :aria-label="$t('catalog.addProduct', { name: product.name })"
+            :title="$t('products.card.addToCart')"
+            class="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-primary-700 px-2 py-1.5 text-sm font-semibold text-white transition-colors enabled:hover:bg-primary-800 disabled:bg-primary-100 disabled:text-primary-700"
+            @click="addToCart"
+          >
+            <ShoppingCartIcon aria-hidden="true" class="add-icon size-5 shrink-0" />
+            <span class="add-label">{{
+              isLoading ? $t('products.card.adding') : $t('catalog.add')
+            }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </article>
+</template>
+
 <style scoped>
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.purchase {
+  container-type: inline-size;
+}
+@container (14.5rem <= width < 16.5rem) {
+  .add-icon {
+    display: none;
+  }
+}
+@container (width < 14.5rem) {
+  .add-label {
+    display: none;
+  }
 }
 </style>

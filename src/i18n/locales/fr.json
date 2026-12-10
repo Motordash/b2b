@@ -427,15 +427,15 @@
     "title": "Paiement",
     "subtitle": "Finalisez votre commande B2B",
     "quote": {
-      "parcels": "{count} colis",
       "loading": "ERPNext calcule le total…",
       "country": "Choisissez le pays de livraison pour voir le total.",
-      "postcode": "Indiquez votre code postal belge pour calculer les frais de port.",
-      "manual": "Contactez-nous pour un devis de livraison adapté à cette commande.",
-      "atCheckout": "Les frais de livraison et la TVA seront calculés lors du paiement.",
       "unavailable": "Impossible de confirmer le prix, les frais de livraison ou le stock. Veuillez réessayer.",
       "destination": "Cette boutique de test livre en Belgique.",
-      "retry": "Recalculer"
+      "retry": "Recalculer",
+      "parcels": "{count} colis",
+      "postcode": "Indiquez votre code postal belge pour calculer les frais de port.",
+      "manual": "Contactez-nous pour un devis de livraison adapté à cette commande.",
+      "atCheckout": "Les frais de livraison et la TVA seront calculés lors du paiement."
     },
     "emptyCart": {
       "title": "Votre panier est vide",
@@ -468,7 +468,7 @@
     },
     "summary": {
       "title": "Résumé de la commande",
-      "subtotal": "Sous-total ({count} articles)",
+      "subtotal": "Sous-total (1 article) | Sous-total ({count} articles)",
       "shipping": "Livraison ({weight} kg)",
       "vat": "TVA (21%)",
       "total": "Total",

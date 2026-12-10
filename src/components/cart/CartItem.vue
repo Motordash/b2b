@@ -1,169 +1,148 @@
 <template>
-  <div class="flex items-center gap-3 sm:gap-4 py-3 sm:py-4 border-b border-gray-200 last:border-b-0">
-    <!-- Product Image -->
-    <div class="flex-shrink-0 w-14 h-14 sm:w-16 sm:h-16 bg-gray-200 rounded-md overflow-hidden">
-      <img v-if="item.product.image_url" :src="item.product.image_url" :alt="item.product.name"
-        class="w-full h-full object-cover" @error="handleImageError" />
-      <div v-else class="w-full h-full flex items-center justify-center">
-        <svg class="w-5 h-5 sm:w-6 sm:h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      </div>
+  <div class="flex min-w-0 items-start gap-3 py-4 text-sm">
+    <div
+      class="grid size-14 shrink-0 place-items-center rounded-lg border border-secondary-200 bg-white sm:size-16"
+    >
+      <img
+        v-if="imageUrl && !brokenImage"
+        :src="imageUrl"
+        alt=""
+        class="size-full rounded-lg object-contain"
+        @error="brokenImage = true"
+      />
+      <PhotoIcon v-else class="size-6 text-secondary-400" aria-hidden="true" />
     </div>
-
-    <!-- Product Details -->
-    <div class="flex-1 min-w-0">
-      <h4 class="text-xs sm:text-sm font-medium text-gray-900 truncate">
-        {{ item.product.name }}
-      </h4>
-      <p v-if="item.product.inventory?.shopify_variant_id" class="text-xs text-gray-400">
-        {{ $t('cart.sku', { sku: item.product.inventory.shopify_variant_id }) }}
+    <div class="min-w-0 flex-1">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0 [overflow-wrap:anywhere]">
+          <h3 class="font-medium leading-5 text-secondary-900">{{ item.product.name }}</h3>
+          <p
+            v-if="item.product.b2b_sku || item.product.part_number"
+            class="mt-0.5 text-xs text-secondary-600"
+          >
+            {{ $t('cart.sku', { sku: item.product.b2b_sku || item.product.part_number }) }}
+          </p>
+          <p class="mt-0.5 text-xs text-secondary-600">
+            {{ formatPrice(item.price) }}
+            {{ $t('cart.perPiece', { unit: item.product.unit || $t('accountUi.piece') }) }}
+          </p>
+        </div>
+        <button
+          type="button"
+          :disabled="disabled"
+          :aria-label="$t('accountUi.remove', { name: item.product.name })"
+          class="-mr-2 -mt-2 grid size-10 shrink-0 place-items-center rounded-lg text-secondary-500 hover:bg-danger-50 hover:text-danger-700 disabled:opacity-40"
+          @click="emit('removeItem', item.product_id)"
+        >
+          <TrashIcon aria-hidden="true" class="size-[18px]" />
+        </button>
+      </div>
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div class="inline-flex items-center rounded-lg border border-secondary-300 bg-white">
+          <button
+            type="button"
+            :disabled="disabled || item.quantity <= minimum"
+            class="grid size-9 place-items-center rounded-l-lg text-primary-700 hover:bg-primary-50 disabled:opacity-30"
+            :aria-label="$t('accountUi.decrease', { name: item.product.name })"
+            @click="commit(item.quantity - 1)"
+          >
+            <MinusIcon aria-hidden="true" class="size-4" />
+          </button>
+          <input
+            ref="quantityInput"
+            :value="item.quantity"
+            type="number"
+            inputmode="numeric"
+            :min="minimum"
+            :max="maximum"
+            class="h-9 w-12 border-x border-secondary-200 text-center text-base font-medium tabular-nums sm:text-sm"
+            :disabled="disabled"
+            :aria-label="$t('accountUi.quantity', { name: item.product.name })"
+            @change="handleChange"
+            @keydown.enter.prevent="quantityInput?.blur()"
+            @keydown.esc.stop="restore"
+          />
+          <button
+            type="button"
+            :disabled="disabled || item.quantity >= maximum"
+            class="grid size-9 place-items-center rounded-r-lg text-primary-700 hover:bg-primary-50 disabled:opacity-30"
+            :aria-label="$t('accountUi.increase', { name: item.product.name })"
+            @click="commit(item.quantity + 1)"
+          >
+            <PlusIcon aria-hidden="true" class="size-4" />
+          </button>
+        </div>
+        <span class="whitespace-nowrap font-semibold tabular-nums text-secondary-900">
+          {{ formatPrice(item.price * item.quantity) }}
+        </span>
+      </div>
+      <p v-if="adjusted" role="status" class="mt-2 text-xs font-medium text-warning-800">
+        {{ $t('accountUi.adjusted', { count: item.quantity }) }}
       </p>
-      <div class="mt-0.5 sm:mt-1">
-        <span class="text-xs sm:text-sm font-medium text-primary-600">
-          €{{ formatPrice(item.price) }}
-        </span>
-        <span class="text-xs text-gray-500 ml-1">
-          {{ $t('cart.perPiece', { unit: item.product.unit || 'piece' }) }}
-        </span>
-      </div>
-    </div>
-
-    <!-- Quantity Controls -->
-    <div class="flex items-center">
-      <div class="flex items-center border border-primary-200 rounded-lg">
-        <button :disabled="quantity <= (item.product.min_order_quantity || 1) || isUpdating"
-          class="px-2 py-1 text-primary-600 hover:text-primary-800 hover:bg-primary-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          @click="decreaseQuantity">
-          -
-        </button>
-        <input v-model.number="quantity" type="number" :min="item.product.min_order_quantity || 1"
-          :max="item.product.max_order_quantity || 999"
-          class="w-10 sm:w-12 px-1 py-1 text-center border-0 text-xs sm:text-sm focus:ring-0" :disabled="isUpdating"
-          @blur="validateAndUpdate" @keyup.enter="validateAndUpdate" />
-        <button :disabled="quantity >= (item.product.max_order_quantity || 999) || isUpdating"
-          class="px-2 py-1 text-primary-600 hover:text-primary-800 hover:bg-primary-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          @click="increaseQuantity">
-          +
-        </button>
-      </div>
-    </div>
-
-    <!-- Line Total & Remove -->
-    <div class="flex flex-col items-end gap-2">
-      <div class="text-xs sm:text-sm font-bold text-gray-900">
-        €{{ formatPrice(item.price * item.quantity) }}
-      </div>
-      <button :disabled="isUpdating"
-        class="text-danger-600 hover:text-danger-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        @click="removeItem">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-        </svg>
-      </button>
-    </div>
-
-    <!-- Loading Overlay -->
-    <div v-if="isUpdating" class="absolute inset-0 bg-white bg-opacity-50 flex items-center justify-center">
-      <svg class="animate-spin h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24">
-        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-        <path class="opacity-75" fill="currentColor"
-          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-        </path>
-      </svg>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { usePriceFormatter } from '@/utils/price';
+import { computed, nextTick, ref, watch } from 'vue';
+import { MinusIcon, PhotoIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline';
 import type { CartItem } from '../../types';
 
-interface Props {
-  item: CartItem;
-}
-
-const props = defineProps<Props>();
-
+const formatPrice = usePriceFormatter();
+const props = defineProps<{ item: CartItem; disabled?: boolean }>();
 const emit = defineEmits<{
   updateQuantity: [productId: string, quantity: number];
   removeItem: [productId: string];
 }>();
 
-const quantity = ref(props.item.quantity);
-const isUpdating = ref(false);
-
-// Watch for external quantity changes
+const minimum = computed(() => props.item.product.min_order_quantity || 1);
+const maximum = computed(() => props.item.product.max_order_quantity || 999);
+const imageUrl = computed(() => props.item.product.image_url || props.item.product.images?.[0]);
+const brokenImage = ref(false);
+const quantityInput = ref<HTMLInputElement>();
+const adjusted = ref(false);
+watch(imageUrl, () => {
+  brokenImage.value = false;
+});
 watch(
   () => props.item.quantity,
-  (newQuantity) => {
-    quantity.value = newQuantity;
+  () => {
+    adjusted.value = false;
   }
 );
 
-const formatPrice = (price: number) => {
-  return price.toFixed(2);
-};
+function restore() {
+  if (quantityInput.value) quantityInput.value.value = String(props.item.quantity);
+}
 
-const validateQuantity = () => {
-  const min = props.item.product.min_order_quantity || 1;
-  const max = props.item.product.max_order_quantity || 999;
+// The store determines the accepted amount, even when the amount did not change.
+async function commit(requested: number) {
+  const amount = Math.min(Math.max(requested, minimum.value), maximum.value);
+  if (amount !== props.item.quantity) emit('updateQuantity', props.item.product_id, amount);
+  await nextTick();
+  restore();
+  adjusted.value = requested !== props.item.quantity;
+}
 
-  if (quantity.value < min) quantity.value = min;
-  if (quantity.value > max) quantity.value = max;
-};
-
-const validateAndUpdate = async () => {
-  validateQuantity();
-
-  if (quantity.value !== props.item.quantity) {
-    isUpdating.value = true;
-    try {
-      emit('updateQuantity', props.item.product_id, quantity.value);
-      // Small delay to show loading state
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    } finally {
-      isUpdating.value = false;
-    }
+function handleChange(event: Event) {
+  const value = (event.target as HTMLInputElement).valueAsNumber;
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    restore();
+    adjusted.value = true;
+    return;
   }
-};
-
-const increaseQuantity = async () => {
-  const max = props.item.product.max_order_quantity || 999;
-  if (quantity.value < max) {
-    quantity.value++;
-    await validateAndUpdate();
-  }
-};
-
-const decreaseQuantity = async () => {
-  const min = props.item.product.min_order_quantity || 1;
-  if (quantity.value > min) {
-    quantity.value--;
-    await validateAndUpdate();
-  }
-};
-
-const removeItem = async () => {
-  isUpdating.value = true;
-  try {
-    emit('removeItem', props.item.product_id);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  } finally {
-    isUpdating.value = false;
-  }
-};
-
-const handleImageError = (event: Event) => {
-  const target = event.target as HTMLImageElement;
-  target.style.display = 'none';
-};
+  void commit(value);
+}
 </script>
 
 <style scoped>
-.relative {
-  position: relative;
+input[type='number'] {
+  appearance: textfield;
+}
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 </style>

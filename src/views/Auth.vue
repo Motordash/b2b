@@ -1,137 +1,83 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 flex flex-col">
-    <!-- Header -->
-    <header class="w-full px-6 py-4">
-      <div class="max-w-7xl mx-auto flex items-center justify-between">
-        <!-- Logo -->
-        <div class="flex items-center space-x-3">
-          <div class="w-20 h-20 bg-white/0 rounded-lg flex items-center justify-center shadow-md">
-            <img src="/vite.svg" alt="4Tparts Logo" class="w-20 h-20 drop-shadow" />
-          </div>
-          <div>
-            <h1 class="text-xl font-bold text-gray-900">4Tparts</h1>
-            <p class="text-sm text-gray-500">{{ $t('auth.b2bPlatform') }}</p>
-          </div>
-        </div>
+  <AccountLayout :wide="!isLoginMode && !isPasswordResetMode">
+    <h1
+      ref="title"
+      tabindex="-1"
+      class="text-2xl font-semibold tracking-tight text-secondary-900 focus:outline-none"
+    >
+      {{
+        $t(
+          isPasswordResetMode
+            ? 'auth.resetYourPassword'
+            : isLoginMode
+              ? 'accountUi.loginTitle'
+              : 'accountUi.registerTitle'
+        )
+      }}
+    </h1>
+    <p v-if="isLoginMode || isPasswordResetMode" class="mt-2 text-sm leading-6 text-secondary-600">
+      {{ $t(isPasswordResetMode ? 'auth.resetPasswordInstruction' : 'accountUi.loginIntro') }}
+    </p>
+    <p v-else class="mt-2 text-sm leading-6 text-secondary-600">{{ $t('accountUi.required') }}</p>
+    <div class="mt-6">
+      <PasswordResetForm
+        v-if="isPasswordResetMode"
+        :reset-token="resetToken"
+        @back-to-login="handleBackToLogin"
+      />
+      <LoginForm v-else-if="isLoginMode" :loading="authStore.loading" @login="handleLogin" />
+      <RegisterForm
+        v-else
+        :loading="authStore.loading"
+        :vat-validation="vatValidation"
+        :can-submit="canSubmitRegister"
+        :passwords-match="passwordsMatch"
+        :form="registerForm"
+        @vat-input="validateBTW"
+        @submit="handleRegister"
+      />
+    </div>
 
-        <!-- Language Toggler -->
-        <div class="relative">
-          <button
-            class="flex items-center space-x-2 px-4 py-2 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 transition-all duration-200 shadow-sm hover:shadow"
-            @click="toggleLanguageMenu">
-            <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
-            </svg>
-            <span class="text-sm font-medium text-gray-700">{{ currentLanguage?.name }}</span>
-            <svg class="w-4 h-4 text-gray-500 transition-transform duration-200"
-              :class="{ 'rotate-180': isLanguageMenuOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </button>
-
-          <!-- Language Dropdown -->
-          <Transition name="dropdown">
-            <div v-if="isLanguageMenuOpen"
-              class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 py-1 z-50 overflow-hidden">
-              <button v-for="lang in languages" :key="lang.code" :class="[
-                'w-full text-left px-4 py-2.5 text-sm transition-all duration-200 flex items-center justify-between',
-                locale === lang.code
-                  ? 'bg-blue-50 text-blue-700 font-medium'
-                  : 'text-gray-700 hover:bg-gray-50',
-              ]" @click="setLanguage(lang.code)">
-                <span>{{ lang.name }}</span>
-                <svg v-if="locale === lang.code" class="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd"
-                    d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                    clip-rule="evenodd" />
-                </svg>
-              </button>
-            </div>
-          </Transition>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Content -->
-    <main class="flex-1 flex items-center justify-center px-4 py-8">
-      <div class="w-full max-w-lg">
-        <!-- Auth Card -->
-        <div class="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-          <!-- Header -->
-          <div class="px-8 pt-8 pb-6 text-center">
-            <Transition name="fade" mode="out-in">
-              <div v-if="isPasswordResetMode" key="reset-header">
-                <h2 class="text-3xl font-bold text-gray-900 mb-3">
-                  {{ $t('auth.resetYourPassword') }}
-                </h2>
-                <p class="text-gray-600">{{ $t('auth.resetPasswordInstruction') }}</p>
-              </div>
-              <div v-else-if="isLoginMode" key="login-header">
-                <h2 class="text-3xl font-bold text-gray-900 mb-3">{{ $t('auth.welcomeBack') }}</h2>
-                <p class="text-gray-600">{{ $t('auth.signInToB2B') }}</p>
-              </div>
-              <div v-else key="register-header">
-                <h2 class="text-3xl font-bold text-gray-900 mb-3">{{ $t('auth.join4Tparts') }}</h2>
-                <p class="text-gray-600">{{ $t('auth.createB2BAccount') }}</p>
-              </div>
-            </Transition>
-          </div>
-
-          <!-- Content -->
-          <div class="px-8 pb-8">
-            <!-- Forms with transition -->
-            <Transition name="fade" mode="out-in">
-              <!-- Password Reset Form -->
-              <PasswordResetForm v-if="isPasswordResetMode" key="reset-form" :reset-token="resetToken"
-                @back-to-login="handleBackToLogin" />
-
-              <!-- Login Form -->
-              <LoginForm v-else-if="isLoginMode" key="login-form" :loading="authStore.loading" @login="handleLogin" />
-
-              <!-- Register Form -->
-              <RegisterForm v-else key="register-form" :loading="authStore.loading" :vat-validation="vatValidation"
-                :can-submit="canSubmitRegister" :passwords-match="passwordsMatch" :form="registerForm"
-                @vat-input="validateBTW" @submit="handleRegister" />
-            </Transition>
-          </div>
-
-          <!-- Footer -->
-          <div v-if="!isPasswordResetMode" class="px-8 py-6 bg-gray-50 border-t border-gray-100">
-            <p class="text-center text-sm text-gray-600">
-              {{ isLoginMode ? $t('auth.dontHaveAccount') : $t('auth.alreadyHaveAccount') }}
-              <button
-                class="font-semibold text-blue-600 hover:text-blue-500 ml-1 focus:outline-none focus:underline transition-colors cursor-pointer"
-                @click="toggleMode">
-                >
-                {{ isLoginMode ? $t('auth.signUpHere') : $t('auth.signInHere') }}
-              </button>
-            </p>
-          </div>
-        </div>
-
-        <!-- Additional Info -->
-        <div class="mt-8 text-center">
-          <p class="text-sm text-gray-500">
-            {{ $t('auth.agreeToTerms') }}
-            <a href="#" class="text-blue-600 hover:text-blue-500 font-medium cursor-pointer">
-              {{ $t('auth.termsOfService') }}
-            </a>
-            &
-            <a href="#" class="text-blue-600 hover:text-blue-500 font-medium cursor-pointer">
-              {{ $t('auth.privacyPolicy') }}
-            </a>
-          </p>
-        </div>
-      </div>
-    </main>
-  </div>
+    <template v-if="!isPasswordResetMode" #actions>
+      {{ isLoginMode ? $t('auth.dontHaveAccount') : $t('auth.alreadyHaveAccount') }}
+      <button
+        class="ml-1 min-h-9 font-semibold text-primary-700 underline-offset-4 hover:underline disabled:opacity-60"
+        :disabled="authStore.loading"
+        @click="toggleMode"
+      >
+        {{ isLoginMode ? $t('auth.signUpHere') : $t('auth.signInHere') }}
+      </button>
+    </template>
+    <template v-if="!isLoginMode && !isPasswordResetMode" #footnote>
+      <p class="mx-auto mt-5 max-w-md text-center text-sm leading-6 text-secondary-600">
+        {{ $t('auth.agreeToTerms') }}
+        <RouterLink
+          to="/terms"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="font-medium text-primary-700 underline underline-offset-2"
+        >
+          {{ $t('auth.termsOfService') }}
+        </RouterLink>
+        &amp;
+        <RouterLink
+          to="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="font-medium text-primary-700 underline underline-offset-2"
+        >
+          {{ $t('auth.privacyPolicy') }}
+        </RouterLink>
+      </p>
+    </template>
+  </AccountLayout>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
+import AccountLayout from '../components/auth/AccountLayout.vue';
 import LoginForm from '../components/auth/LoginForm.vue';
 import RegisterForm from '../components/auth/RegisterForm.vue';
 import PasswordResetForm from '../components/auth/PasswordResetForm.vue';
@@ -139,7 +85,8 @@ import { useAuthStore } from '../stores/auth';
 import { useNotificationStore } from '../stores/notifications';
 import { validateVATNumber, type VATValidationResult } from '../utils/vatValidation';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
+const title = ref<HTMLHeadingElement>();
 const router = useRouter();
 const route = useRoute();
 const authStore = useAuthStore();
@@ -153,7 +100,6 @@ const resetToken = ref('');
 // Function to check and set password reset mode
 const checkPasswordResetMode = () => {
   if (route.query.mode === 'resetPassword' && route.query.token) {
-    console.log('Password reset mode detected:', route.query.token);
     isPasswordResetMode.value = true;
     resetToken.value = route.query.token as string;
     isLoginMode.value = false;
@@ -162,23 +108,18 @@ const checkPasswordResetMode = () => {
     if (isPasswordResetMode.value) {
       isPasswordResetMode.value = false;
       resetToken.value = '';
+      isLoginMode.value = true;
     }
   }
 };
 
-// Check URL query params on mount
-onMounted(() => {
-  checkPasswordResetMode();
-});
+watch(() => route.query, checkPasswordResetMode, { immediate: true });
 
-// Watch for route changes (in case query params change while component is mounted)
-watch(
-  () => route.query,
-  () => {
-    checkPasswordResetMode();
-  },
-  { deep: true }
-);
+const focusTitle = () =>
+  nextTick(() => {
+    title.value?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  });
 
 // Handle back to login from password reset
 const handleBackToLogin = () => {
@@ -187,47 +128,8 @@ const handleBackToLogin = () => {
   isLoginMode.value = true;
   // Clear query params
   router.replace('/auth');
+  void focusTitle();
 };
-
-// Language toggler state
-const isLanguageMenuOpen = ref(false);
-
-const languages = [
-  { code: 'nl', name: 'Nederlands' },
-  { code: 'en', name: 'English' },
-  { code: 'fr', name: 'Français' },
-  { code: 'de', name: 'Deutsch' },
-];
-
-const currentLanguage = computed(() => {
-  return languages.find((lang) => lang.code === locale.value) || languages[0];
-});
-
-const toggleLanguageMenu = () => {
-  isLanguageMenuOpen.value = !isLanguageMenuOpen.value;
-};
-
-const setLanguage = (langCode: string) => {
-  locale.value = langCode;
-  localStorage.setItem('language', langCode);
-  isLanguageMenuOpen.value = false;
-};
-
-// Close language menu when clicking outside
-const handleClickOutside = (event: MouseEvent) => {
-  const target = event.target as HTMLElement;
-  if (!target.closest('.relative') && isLanguageMenuOpen.value) {
-    isLanguageMenuOpen.value = false;
-  }
-};
-
-onMounted(() => {
-  document.addEventListener('click', handleClickOutside);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside);
-});
 
 // Form data
 const registerForm = ref({
@@ -264,7 +166,8 @@ const validateBTW = () => {
 };
 
 // Watch BTW input for real-time validation
-let btwTimeout: number | null = null;
+let btwTimeout: ReturnType<typeof setTimeout> | undefined;
+onUnmounted(() => clearTimeout(btwTimeout));
 watch(
   () => registerForm.value.btw_number,
   () => {
@@ -293,6 +196,7 @@ watch(isLoginMode, () => {
 
 const toggleMode = () => {
   isLoginMode.value = !isLoginMode.value;
+  void focusTitle();
   authStore.clearError();
 };
 
@@ -324,8 +228,6 @@ const handleRegister = async () => {
   }
 
   try {
-    console.log('Attempting registration...');
-
     // Prepare registration data - form is already in snake_case format
     const registrationData = {
       email: registerForm.value.email,
@@ -346,8 +248,6 @@ const handleRegister = async () => {
     };
 
     await authStore.register(registrationData);
-
-    console.log('Registration successful');
 
     // Small delay to ensure all registration processes complete
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -378,84 +278,3 @@ const handleRegister = async () => {
   }
 };
 </script>
-
-<style scoped>
-/* Transitions */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* Dropdown transition for language menu */
-.dropdown-enter-active {
-  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.dropdown-leave-active {
-  transition: all 0.15s cubic-bezier(0.55, 0.085, 0.68, 0.53);
-}
-
-.dropdown-enter-from {
-  opacity: 0;
-  transform: translateY(-10px) scale(0.95);
-}
-
-.dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-10px) scale(0.95);
-}
-
-.slide-up-enter-active {
-  transition: all 0.3s ease;
-}
-
-.slide-up-leave-active {
-  transition: all 0.3s ease;
-}
-
-.slide-up-enter-from {
-  transform: translateY(-10px);
-  opacity: 0;
-}
-
-.slide-up-leave-to {
-  transform: translateY(-10px);
-  opacity: 0;
-}
-
-/* Enhanced focus styles */
-input:focus,
-select:focus {
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-/* Mobile optimizations */
-@media (max-width: 640px) {
-  .min-h-screen {
-    min-height: 100vh;
-    min-height: 100dvh;
-    /* Dynamic viewport height for mobile */
-  }
-}
-
-/* Reduced motion support */
-@media (prefers-reduced-motion: reduce) {
-
-  .dropdown-enter-active,
-  .dropdown-leave-active,
-  .fade-enter-active,
-  .fade-leave-active {
-    transition: opacity 0.2s ease !important;
-  }
-
-  .dropdown-enter-from,
-  .dropdown-leave-to {
-    transform: none !important;
-  }
-}
-</style>

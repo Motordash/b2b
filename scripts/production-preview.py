@@ -1,0 +1,132 @@
+"""Stage an immutable Worker version. Switching traffic is an explicit, separate action."""
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import requests
+
+ACCOUNT = "7824f06799e44bc7e9bdc5570341991a"
+IDS = {"maintenance":"45a92c06860f46a4a2b51b64520751b6","api-gateway":"003bb1003ce547139f7e824ba9136192","stripe-service":"c9083424f41f4506bdbe3c729ef4a6a3"}
+PROD_DB = "7cc12490-bd4c-42dc-a3eb-1dc290a864a0"
+ROOT = Path(__file__).resolve().parents[1]
+BASE = "https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT + "/workers/"
+def api(path, body=None):
+    response = requests.request("GET" if body is None else "POST", BASE+path,
+        headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]},
+        json=body, timeout=45,allow_redirects=False)
+    if not response.ok:
+        try:
+            errors = [(x.get("code"),x.get("message","").splitlines()[0][:155]) for x in response.json()["errors"]]
+        except Exception:
+            errors = []
+        raise SystemExit(f"Cloudflare {path}: {response.status_code} {errors}")
+    data=response.json()
+    if not data["success"]: raise SystemExit("Cloudflare operation failed")
+    return data["result"]
+
+
+def active(role):
+    versions=api(f"scripts/b2b-{role}/deployments")["deployments"][0]["versions"]
+    if len(versions)!=1 or versions[0]["percentage"]!=100: raise SystemExit("Traffic split detected")
+    return versions[0]["version_id"]
+
+
+def preview_credentials(private):
+    if private.stat().st_mode & 0o077: raise SystemExit("Private release directory required")
+    path=private/"preview.json"
+    if not path.exists():
+        code=secrets.token_hex(10).upper()
+        session=secrets.token_hex(32)
+        keys={"SESSION_KEY":session,"CODE_MAC":hmac.new(session.encode(),("code:"+code).encode(),hashlib.sha256).hexdigest(),
+              "PORTAL_PROXY_KEY":secrets.token_hex(32),"RELEASE_CHECK_KEY":secrets.token_hex(32)}
+        with path.open("x") as f:
+            json.dump(keys,f)
+        with (private/"access.txt").open("x") as f:
+            f.write("-".join(code[i:i+4] for i in range(0,len(code),4))+"\n")
+    return json.loads(path.read_text())
+
+
+def stage(role,expected,build,git):
+    if active(role)!=expected: raise SystemExit("Production changed, check the baseline")
+    resources=api(f"scripts/b2b-{role}/versions/{expected}")["resources"]
+    old={b["name"]:b for b in resources["bindings"]}
+    if role!="maintenance":
+        assert old["DB"]["database_id"]==PROD_DB and old["ENVIRONMENT"]["text"]=="production"
+        assert not any(b.get("service","").endswith("-dev") for b in old.values())
+    env={k:dict(type="inherit",version_id=expected) for k in old}
+    secrets_for_role={"maintenance":["SESSION_KEY","CODE_MAC","PORTAL_PROXY_KEY"],
+        "api-gateway":["PORTAL_PROXY_KEY"],"stripe-service":["RELEASE_CHECK_KEY"]}
+    private=preview_credentials(build)
+    for key in secrets_for_role[role]:
+        env[key]={"type":"secret_text","text":private[key]}
+    files=["production.mjs","index.js"]
+    if role=="maintenance":
+        env.update(GATEWAY={"type":"service","service":"b2b-api-gateway"},
+            ATTEMPTS={"type":"ratelimit","namespace_id":"42751","simple":{"limit":5,"period":60}})
+        files=["index.mjs","page.mjs","assets.mjs"]
+    else:
+        env.update(ERP_CHECKOUT_LIVE_ENABLED={"type":"plain_text","text":"false"},
+            ERP_CHECKOUT_ORIGIN={"type":"plain_text","text":"https://b2b-erp.motordash.be"})
+        if role=="api-gateway":
+            assert old["STRIPE_SERVICE"]["service"]=="b2b-stripe-service"
+            env.update(PORTAL_STAGE={"type":"plain_text","text":"preview"},
+                COMMERCE_LIMITER={"type":"ratelimit","namespace_id":"1005","simple":{"limit":30,"period":60}})
+        else:
+            assert {"STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","SERVICE_SECRET"}<=old.keys()
+            if (build/"stripe-account").exists():
+                import re
+                account=(build/"stripe-account").read_text().strip()
+                assert re.fullmatch("acct_[0-9A-Za-z]+",account)
+                env["ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT"]={"type":"plain_text","text":account}
+    scripts=[{"name":f,"content_type":"application/javascript+module",
+        "content_base64":base64.b64encode((build/role/f).read_bytes()).decode()} for f in files]
+    runtime=resources["script_runtime"]
+    result=api(f"workers/{IDS[role]}/versions",{"main_module":files[0],"env":env,"modules":scripts,
+        "compatibility_date":runtime["compatibility_date"],"compatibility_flags":runtime.get("compatibility_flags",[]),
+        "annotations":{"workers/tag":git[:12],"workers/message":"4Tparts protected production preview "+git[:12]}})
+    version=result["id"]
+    print("Staged",role,version)
+    candidate=api(f"scripts/b2b-{role}/versions/{version}")["resources"]
+    bindings={b["name"]:b for b in candidate["bindings"]}
+    assert bindings.keys()==env.keys()
+    for key,setting in env.items():
+        b=bindings[key]
+        if setting["type"]=="inherit": assert old[key]==b,key
+        elif setting["type"]=="secret_text": assert b["type"]=="secret_text",key
+        else:
+            for k,v in setting.items(): assert b.get(k)==v,(key,k)
+    assert active(role)==expected
+    (build/(role+"-candidate.json")).write_text(json.dumps(dict(previous=expected,version=version,git=git)))
+    print("Verified",role,version)
+
+
+def main():
+    os.umask(0o077)
+    parser=argparse.ArgumentParser()
+    parser.add_argument("action",choices=["stage","activate","rollback"])
+    parser.add_argument("role",choices=IDS)
+    parser.add_argument("expected")
+    parser.add_argument("--build",type=Path,required=True)
+    opt=parser.parse_args()
+    role=opt.role
+    git=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    if opt.action=="stage":
+        subprocess.run(["git","diff","--quiet","HEAD","--","workers","src","packages","scripts","index.html"],cwd=ROOT,check=True)
+        return stage(role,opt.expected,opt.build,git)
+    record=json.loads((opt.build/(role+"-candidate.json")).read_text())
+    old,new=record["previous"],record["version"]
+    if opt.action=="rollback": old,new=new,old
+    else: assert record["git"]==git
+    assert old==opt.expected and active(role)==old
+    api(f"scripts/b2b-{role}/deployments",{"strategy":"percentage","versions":[{"version_id":new,"percentage":100}]})
+    assert active(role)==new
+    print("Active",role,new)
+
+
+if __name__=="__main__":
+    main()

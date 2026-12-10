@@ -1,102 +1,65 @@
 <template>
-  <div v-if="isOpen" class="fixed inset-0 z-50 overflow-y-auto">
-    <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-      <!-- Background overlay -->
-      <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="$emit('close')"></div>
-
-      <!-- This invisible element is to trick the browser into centering the modal contents. -->
-      <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-
-      <!-- Modal panel -->
-      <div
-        class="relative inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full z-50">
-        <form @submit.prevent="handleSubmit">
-          <!-- Header -->
-          <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-            <div class="sm:flex sm:items-start">
-              <div class="w-full">
-                <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">
-                  {{ isEditing ? 'Edit Category' : 'Create Category' }}
-                </h3>
-
-                <div class="space-y-4">
-                  <!-- Name -->
-                  <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1"> Name </label>
-                    <input v-model="form.name" type="text" required
-                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                      placeholder="Enter category name" />
-                  </div>
-
-                  <!-- Description -->
-                  <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                      Description
-                    </label>
-                    <textarea v-model="form.description" rows="3"
-                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                      placeholder="Enter category description"></textarea>
-                  </div>
-
-                  <!-- Parent Category -->
-                  <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                      Parent Category
-                    </label>
-                    <select v-model="form.parent_id"
-                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                      <option value="">No Parent</option>
-                      <option v-for="cat in availableParents" :key="cat.id" :value="cat.id">
-                        {{ cat.name }}
-                      </option>
-                    </select>
-                  </div>
-
-                  <!-- Image Upload -->
-                  <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1"> Image </label>
-                    <ImageUpload v-model="categoryImages" :max-images="1" :max-file-size="5" />
-                    <p class="text-xs text-gray-500 mt-1">Maximum 5MB</p>
-                  </div>
-
-                  <!-- Active Status -->
-                  <div class="flex items-center">
-                    <input id="isActive" v-model="form.is_active" type="checkbox"
-                      class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded" />
-                    <label for="isActive" class="ml-2 block text-sm text-gray-700"> Active </label>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Footer -->
-          <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-            <button type="submit" :disabled="isSubmitting"
-              class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary-600 text-base font-medium text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50">
-              <svg v-if="isSubmitting" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-                </path>
-              </svg>
-              {{ isSubmitting ? 'Saving...' : isEditing ? 'Update' : 'Create' }}
-            </button>
-            <button type="button"
-              class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
-              @click="$emit('close')">
-              > Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
+  <AdminDialog
+    v-if="isOpen"
+    :title="t(isEditing ? 'management.editCategory' : 'management.newCategory')"
+    :busy="isSubmitting"
+    @close="emit('close')"
+  >
+    <form id="admin-category" class="grid gap-4" @submit.prevent="handleSubmit">
+      <label class="admin-label"
+        >{{ t('management.name')
+        }}<input v-model="form.name" type="text" required autofocus class="admin-input"
+      /></label>
+      <label class="admin-label"
+        >{{ t('management.description')
+        }}<textarea v-model="form.description" rows="3" class="admin-input" />
+      </label>
+      <label class="admin-label">
+        {{ t('management.parent') }}
+        <select v-model="form.parent_id" class="admin-input">
+          <option value="">{{ t('management.noParent') }}</option>
+          <option v-for="cat in availableParents" :key="cat.id" :value="cat.id">
+            {{ cat.name }}
+          </option>
+        </select>
+      </label>
+      <ImageUpload
+        v-model="categoryImages"
+        :max-images="1"
+        :max-file-size="5"
+        @uploading="uploading = $event"
+      />
+      <label class="flex items-center gap-2 text-sm font-medium"
+        ><input
+          :checked="Boolean(form.is_active)"
+          type="checkbox"
+          class="size-4 accent-primary-700"
+          @change="form.is_active = ($event.target as HTMLInputElement).checked"
+        />{{ t('common.status.active') }}</label
+      >
+    </form>
+    <template #actions>
+      <p v-if="saveFailed" class="admin-alert w-full" role="alert">
+        {{ t('management.saveError') }}
+      </p>
+      <button type="button" class="admin-btn" :disabled="isSubmitting" @click="emit('close')">
+        {{ t('common.actions.cancel') }}
+      </button>
+      <button
+        form="admin-category"
+        type="submit"
+        class="admin-primary"
+        :disabled="isSubmitting || uploading"
+      >
+        {{ t(isSubmitting ? 'management.saving' : 'common.actions.save') }}
+      </button>
+    </template>
+  </AdminDialog>
 </template>
-
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import AdminDialog from './AdminDialog.vue';
 import { useAuthStore } from '../../stores/auth';
 import { useCategoryStore } from '../../stores/categories';
 import ImageUpload from './ImageUpload.vue';
@@ -113,6 +76,9 @@ interface Emits {
   (e: 'saved'): void;
 }
 
+const { t } = useI18n();
+const saveFailed = ref(false);
+const uploading = ref(false);
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 
@@ -125,7 +91,7 @@ const form = ref({
   description: '',
   parent_id: '',
   image_url: '',
-  is_active: true,
+  is_active: true as boolean | Category['is_active'],
 });
 
 const categoryImages = ref<string[]>([]);
@@ -158,7 +124,8 @@ const resetForm = () => {
 };
 
 const handleSubmit = async () => {
-  if (isSubmitting.value) return;
+  if (isSubmitting.value || uploading.value) return;
+  saveFailed.value = false;
 
   // Proactively check if session is still valid before starting submission
   // This provides better UX by preventing failed requests or unexpected redirects
@@ -166,7 +133,7 @@ const handleSubmit = async () => {
   if (!authStore.isTokenValid(authStore.accessToken)) {
     const refreshed = await authStore.refreshAccessToken();
     if (!refreshed) {
-      alert('Your session has expired. Please log in again.');
+      alert(t('management.expired'));
       isSubmitting.value = false;
       emit('close');
       return;
@@ -205,6 +172,8 @@ const handleSubmit = async () => {
     }
 
     emit('saved');
+  } catch {
+    saveFailed.value = true;
   } finally {
     isSubmitting.value = false;
   }
@@ -237,6 +206,8 @@ watch(
 watch(
   () => props.isOpen,
   (isOpen) => {
+    saveFailed.value = false;
+    uploading.value = false;
     if (isOpen && !props.category) {
       resetForm();
     }

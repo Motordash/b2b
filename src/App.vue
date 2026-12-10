@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useAuthStore } from './stores/auth';
 import Navigation from './components/Navigation.vue';
 import NotificationContainer from './components/NotificationContainer.vue';
@@ -9,104 +10,103 @@ import Footer from './components/Footer.vue';
 const router = useRouter();
 const route = useRoute();
 const authStore = useAuthStore();
+const { t, locale } = useI18n();
+const pageFailed = ref(false);
+const hasPortal = computed(
+  () => authStore.isAuthenticated && (authStore.isVerified || authStore.isAdmin)
+);
+const titles: Record<string, string> = {
+  Home: 'navigation.home',
+  Auth: 'portal.access',
+  VerificationPending: 'portal.verification',
+  Products: 'navigation.products',
+  CategoryProducts: 'navigation.products',
+  ProductDetail: 'portal.product',
+  Categories: 'navigation.categories',
+  Orders: 'navigation.orders',
+  Checkout: 'portal.checkout',
+  Profile: 'navigation.profile',
+  Admin: 'navigation.admin',
+  Privacy: 'privacy.title',
+  Terms: 'terms.title',
+  NotFound: 'notFound.title',
+};
 
+watchEffect(() => {
+  document.documentElement.lang = locale.value;
+  const title = titles[String(route.name)];
+  document.title = title ? t(title) + ' · 4Tparts B2B' : '4Tparts B2B';
+});
+
+const removeErrorHandler = router.onError(() => {
+  pageFailed.value = true;
+});
+const removeHook = router.afterEach((_to, _from, failure) => {
+  if (!failure) pageFailed.value = false;
+});
+onUnmounted(() => {
+  removeHook();
+  removeErrorHandler();
+});
+
+function skipToContent() {
+  document.getElementById('content')?.focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+}
+
+function refresh() {
+  window.location.reload();
+}
 onMounted(() => {
-  authStore.initAuth();
+  void authStore.initAuth();
 });
-// Toggle admin: navigate to /admin or back to /
-const toggleAdminPanel = () => {
-  if (!authStore.isAdmin) return;
-  const currentPath = route?.path ?? window.location.pathname;
-  if (currentPath === '/admin') {
-    router.push('/');
-  } else {
-    router.push('/admin');
-  }
-};
-
-// Keep compatibility with previous prop expected by Navigation
-const showAdminPanel = computed(() => {
-  return route?.path === '/admin' || window.location.pathname === '/admin';
-});
-
-// Transition methods
-const onBeforeEnter = () => {
-  // Optional: Add page loading logic here
-};
-
-const onAfterEnter = () => {
-  // Optional: Add page loaded logic here
-  // Update document title based on route
-  if (route?.meta?.title) {
-    document.title = `${route.meta.title} - B2B Platform`;
-  }
-};
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50">
-    <!-- Notification Container - Global -->
+  <div class="flex min-h-dvh flex-col bg-secondary-50 text-secondary-900">
     <NotificationContainer />
-
-    <!-- Loading state -->
-    <div v-if="authStore.initializing" class="min-h-screen flex items-center justify-center bg-gray-50">
-      <div class="text-center">
-        <svg class="animate-spin h-12 w-12 text-blue-600 mx-auto mb-4" xmlns="http://www.w3.org/2000/svg" fill="none"
-          viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-          </path>
-        </svg>
-        <h2 class="text-xl font-semibold text-gray-700">{{ $t('common.actions.initializing') }}</h2>
-        <p class="text-gray-500 mt-2">{{ $t('common.actions.pleaseWait') }}</p>
-      </div>
+    <div
+      v-if="authStore.initializing"
+      class="grid min-h-dvh place-content-center gap-4 text-center"
+      role="status"
+    >
+      <img src="/vite.svg" width="72" height="72" class="mx-auto" alt="4Tparts" />
+      <p class="text-sm font-medium text-primary-700">{{ t('common.actions.initializing') }}</p>
     </div>
 
-    <!-- Authenticated and verified users: show navigation and main content -->
-    <div v-else-if="authStore.isAuthenticated && (authStore.isVerified || authStore.isAdmin)"
-      class="min-h-screen flex flex-col">
-      <Navigation :show-admin-panel="showAdminPanel" @toggle-admin="toggleAdminPanel" />
-
-      <main class="flex-1 max-w-screen-2xl mx-auto w-full py-6 sm:px-6 lg:px-10">
-        <div class="px-4 py-4 sm:px-0">
-          <!-- Render routed views with dynamic transitions -->
-          <router-view v-slot="{ Component, route: slotRoute }">
-            <Transition :name="(slotRoute.meta?.transition as string) || 'page'" mode="out-in"
-              @before-enter="onBeforeEnter" @after-enter="onAfterEnter">
-              <!-- KeepAlive caches Products/CategoryProducts views for smooth back navigation -->
-              <KeepAlive :include="['Products', 'CategoryProducts']">
-                <component :is="Component" :key="slotRoute.fullPath" />
-              </KeepAlive>
-            </Transition>
-          </router-view>
+    <template v-else>
+      <a href="#content" class="skip-content" @click.prevent="skipToContent">{{
+        t('portal.skip')
+      }}</a>
+      <Navigation v-if="hasPortal" />
+      <main
+        id="content"
+        tabindex="-1"
+        class="min-w-0 flex-1 focus:outline-none"
+        :class="hasPortal ? 'portal-width py-5 sm:py-7' : ''"
+      >
+        <div
+          v-if="pageFailed"
+          role="alert"
+          class="mx-auto my-12 max-w-md rounded-xl border border-secondary-200 bg-white p-6"
+        >
+          <p class="mb-4">{{ t('portal.pageLoadError') }}</p>
+          <button class="btn-primary" @click="refresh">{{ t('portal.refresh') }}</button>
         </div>
+        <RouterView v-slot="{ Component, route: view }">
+          <!-- One catalogue instance preserves the list while inspecting an item.
+               A different item still needs its own detail view. -->
+          <KeepAlive :key="authStore.user?.id ?? 'guest'" include="Products" :max="1">
+            <component
+              :is="Component"
+              :key="
+                view.name === 'CategoryProducts' || view.name === 'Products' ? 'catalog' : view.path
+              "
+            />
+          </KeepAlive>
+        </RouterView>
       </main>
-    </div>
-
-    <!-- Authenticated but unverified users: show verification pending or auth only -->
-    <div v-else-if="authStore.isAuthenticated && !authStore.isVerified" class="min-h-screen">
-      <router-view v-slot="{ Component, route: slotRoute }">
-        <Transition :name="(slotRoute.meta?.transition as string) || 'fade'" mode="out-in" @before-enter="onBeforeEnter"
-          @after-enter="onAfterEnter">
-          <component :is="Component" :key="slotRoute.path" />
-        </Transition>
-      </router-view>
-    </div>
-
-    <!-- Unauthenticated users: show full-screen auth view -->
-    <div v-else class="min-h-screen">
-      <router-view v-slot="{ Component, route: slotRoute }">
-        <Transition :name="(slotRoute.meta?.transition as string) || 'fade'" mode="out-in" @before-enter="onBeforeEnter"
-          @after-enter="onAfterEnter">
-          <component :is="Component" :key="slotRoute.path" />
-        </Transition>
-      </router-view>
-    </div>
+      <Footer />
+    </template>
   </div>
-  <Footer />
 </template>
-
-<style scoped>
-/* Any custom styles if needed - Tailwind handles most styling */
-</style>

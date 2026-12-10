@@ -1,12 +1,12 @@
 <template>
   <div class="space-y-4">
     <div>
-      <label class="block text-sm font-medium text-gray-700 mb-2"> Images </label>
+      <p class="mb-2 text-sm font-medium text-secondary-700">{{ t('management.images') }}</p>
 
       <!-- Upload Area -->
       <div
         class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors"
-        :class="{ 'border-blue-500 bg-blue-50': isDragOver }"
+        :class="{ 'border-primary-500 bg-primary-50': isDragOver }"
         @drop.prevent="handleDrop"
         @dragover.prevent="isDragOver = true"
         @dragleave.prevent="isDragOver = false"
@@ -27,12 +27,12 @@
           </svg>
           <div class="text-sm text-gray-600">
             <label
-              for="file-upload"
-              class="relative cursor-pointer bg-white rounded-md font-medium text-blue-600 hover:text-blue-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-blue-500"
+              :for="inputId"
+              class="relative cursor-pointer bg-white rounded-md font-medium text-primary-600 hover:text-primary-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-primary-500"
             >
-              <span>Upload files</span>
+              <span>{{ t('management.upload') }}</span>
               <input
-                id="file-upload"
+                :id="inputId"
                 ref="fileInput"
                 type="file"
                 multiple
@@ -41,14 +41,18 @@
                 @change="handleFileSelect"
               />
             </label>
-            <span class="pl-1">or drag and drop</span>
+            <span class="pl-1">{{ t('management.drag') }}</span>
           </div>
-          <p class="text-xs text-gray-500">PNG, JPG, GIF up to {{ maxFileSize }}MB</p>
+          <p class="text-xs text-gray-500">PNG, JPG, GIF · {{ maxFileSize }} MB</p>
         </div>
 
         <!-- Uploading State -->
-        <div v-else class="space-y-4">
-          <svg class="animate-spin mx-auto h-12 w-12 text-blue-600" fill="none" viewBox="0 0 24 24">
+        <div v-else role="status" class="space-y-4">
+          <svg
+            class="animate-spin mx-auto h-12 w-12 text-primary-600"
+            fill="none"
+            viewBox="0 0 24 24"
+          >
             <circle
               class="opacity-25"
               cx="12"
@@ -63,14 +67,14 @@
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             ></path>
           </svg>
-          <p class="text-sm text-gray-600">Uploading...</p>
+          <p class="text-sm text-gray-600">{{ t('management.uploading') }}</p>
           <div class="w-full bg-gray-200 rounded-full h-2">
             <div
-              class="bg-blue-600 h-2 rounded-full transition-all duration-300"
+              class="bg-primary-600 h-2 rounded-full transition-all duration-300"
               :style="{ width: uploadProgress + '%' }"
             ></div>
           </div>
-          <p class="text-xs text-gray-500">{{ uploadProgress }}% complete</p>
+          <p class="text-xs text-gray-500">{{ uploadProgress }}%</p>
         </div>
       </div>
     </div>
@@ -83,17 +87,27 @@
         class="relative group aspect-square bg-gray-100 rounded-lg overflow-hidden"
       >
         <img
+          v-if="image.url && !unavailable.has(image.url)"
           :src="image.url"
-          :alt="`Product image ${index + 1}`"
-          class="w-full h-full object-cover"
+          :alt="t('imageGallery.thumbnail', { index: index + 1 })"
+          class="w-full h-full object-contain"
+          @error="unavailable.add(image.url)"
         />
+
+        <div v-else class="grid h-full place-items-center">
+          <PhotoIcon
+            class="size-7 text-secondary-400"
+            :aria-label="t('imageGallery.thumbnail', { index: index + 1 })"
+          />
+        </div>
 
         <!-- Delete Button -->
         <button
-          class="absolute top-2 right-2 bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
+          type="button"
+          :aria-label="t('management.removeImage', { index: index + 1 })"
+          class="absolute top-1 right-1 grid size-9 place-items-center rounded-full border border-secondary-200 bg-white text-danger-700 hover:bg-danger-50"
           @click="removeImage(index)"
         >
-          >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -107,27 +121,28 @@
         <!-- Primary Image Indicator -->
         <div
           v-if="index === 0"
-          class="absolute bottom-2 left-2 bg-blue-600 text-white text-xs px-2 py-1 rounded"
+          class="absolute bottom-2 left-2 bg-primary-600 text-white text-xs px-2 py-1 rounded"
         >
-          Primary
+          {{ t('management.mainImage') }}
         </div>
 
         <!-- Set as Primary Button -->
         <button
           v-else
-          class="absolute bottom-2 left-2 bg-gray-800 bg-opacity-75 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-900"
+          type="button"
+          class="absolute inset-x-1 bottom-1 rounded bg-secondary-900/85 px-1 py-2 text-xs text-white hover:bg-secondary-900"
           @click="setPrimaryImage(index)"
         >
-          > Set as Primary
+          {{ t('management.setMain') }}
         </button>
       </div>
     </div>
 
     <!-- Error Messages -->
-    <div v-if="errors.length > 0" class="space-y-2">
+    <div v-if="errors.length > 0" role="alert" class="space-y-2">
       <div
-        v-for="error in errors"
-        :key="error"
+        v-for="(error, index) in errors"
+        :key="index"
         class="bg-red-50 border border-red-200 rounded-md p-3"
       >
         <p class="text-sm text-red-600">{{ error }}</p>
@@ -137,12 +152,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, useId } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { PhotoIcon } from '@heroicons/vue/24/outline';
+
+const { t } = useI18n();
+const inputId = useId();
+const unavailable = ref(new Set<string>());
 
 interface ImageData {
   url: string; // Dit is de publieke R2 URL
-  path: string; // Het pad in de R2 bucket
-  name: string;
 }
 
 interface Props {
@@ -159,6 +178,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:modelValue': [urls: string[]];
+  uploading: [busy: boolean];
 }>();
 
 const fileInput = ref<HTMLInputElement>();
@@ -180,8 +200,6 @@ watch(
     if (newUrls && JSON.stringify(newUrls) !== JSON.stringify(images.value.map((img) => img.url))) {
       images.value = newUrls.map((url) => ({
         url,
-        path: new URL(url).pathname.substring(1),
-        name: url.substring(url.lastIndexOf('/') + 1),
       }));
     }
   },
@@ -206,15 +224,15 @@ const validateFiles = (files: File[]): { valid: File[]; errors: string[] } => {
 
   files.forEach((file) => {
     if (!file.type.startsWith('image/')) {
-      fileErrors.push(`${file.name} is not an image file`);
+      fileErrors.push(t('management.badImage', { name: file.name }));
       return;
     }
     if (file.size > props.maxFileSize * 1024 * 1024) {
-      fileErrors.push(`${file.name} is too large (max ${props.maxFileSize}MB)`);
+      fileErrors.push(t('management.largeImage', { name: file.name, size: props.maxFileSize }));
       return;
     }
     if (images.value.length + validFiles.length >= props.maxImages) {
-      fileErrors.push(`Maximum ${props.maxImages} images allowed`);
+      fileErrors.push(t('management.maxImages', { number: props.maxImages }));
       // Stop met valideren als de limiet is bereikt
       return;
     }
@@ -224,6 +242,7 @@ const validateFiles = (files: File[]): { valid: File[]; errors: string[] } => {
 };
 
 const uploadFiles = async (files: File[]) => {
+  if (uploading.value) return;
   errors.value = [];
   const { valid: validFiles, errors: validationErrors } = validateFiles(files);
   if (validationErrors.length > 0) {
@@ -232,10 +251,12 @@ const uploadFiles = async (files: File[]) => {
   if (validFiles.length === 0) return;
 
   uploading.value = true;
+  emit('uploading', true);
+  let completed = 0;
   uploadProgress.value = 0;
 
   try {
-    const uploadPromises = validFiles.map(async (file, index) => {
+    const uploadPromises = validFiles.map(async (file) => {
       // Stap 1: Vraag een presigned URL aan bij de Cloudflare Worker
       const response = await fetch(`${workerUrl}/api/images`, {
         method: 'POST',
@@ -252,7 +273,6 @@ const uploadFiles = async (files: File[]) => {
       }
 
       const responseData = await response.json();
-      console.log('Full worker response:', responseData);
 
       // Extract data from the nested response structure
       const { uploadUrl, publicUrl } = responseData.data || {};
@@ -262,31 +282,34 @@ const uploadFiles = async (files: File[]) => {
       }
 
       // Stap 2: Upload het bestand naar de ontvangen presigned URL
-      await fetch(uploadUrl, {
+      const uploaded = await fetch(uploadUrl, {
         method: 'PUT',
         body: file,
         headers: { 'Content-Type': file.type },
       });
 
-      uploadProgress.value = Math.round(((index + 1) / validFiles.length) * 100);
-
-      console.log('About to create URL from publicUrl:', publicUrl);
+      if (!uploaded.ok) throw new Error();
+      completed += 1;
+      uploadProgress.value = Math.round((completed / validFiles.length) * 100);
 
       // Stap 3: Geef de permanente, publieke URL terug
       return {
         url: publicUrl,
-        path: new URL(publicUrl).pathname.substring(1),
-        name: file.name,
       };
     });
 
-    const uploadedImages = await Promise.all(uploadPromises);
+    // Keep Save disabled until all uploads finish, even if one fails early.
+    const results = await Promise.allSettled(uploadPromises);
+    const uploadedImages = results.map((result) => {
+      if (result.status === 'rejected') throw result.reason;
+      return result.value;
+    });
     images.value.push(...uploadedImages);
-  } catch (error) {
-    console.error('Upload error:', error);
-    errors.value.push('Upload failed. Please try again.');
+  } catch {
+    errors.value.push(t('management.uploadError'));
   } finally {
     uploading.value = false;
+    emit('uploading', false);
     if (fileInput.value) fileInput.value.value = '';
   }
 };
