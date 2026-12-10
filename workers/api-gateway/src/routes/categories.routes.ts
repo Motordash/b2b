@@ -7,7 +7,7 @@
 
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from '../types';
-import { InvalidChannelPolicy, requestErpCatalog, erpFeatureEnabled } from '@b2b/types';
+import { InvalidChannelPolicy, requestErpCatalog, erpFeatureEnabled, erpCataloguePreview } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getCategories,
@@ -60,8 +60,8 @@ categories.use('*', async (c, next) => {
  */
 categories.get('/', async (c) => {
   try {
-    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
-      const management = c.get('user')?.role === 'admin' && c.req.query('active') === 'false';
+    if (erpCataloguePreview(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+      const management = !erpCataloguePreview(c.env) && c.get('user')?.role === 'admin' && c.req.query('active') === 'false';
       const result = management ? await requestErpCatalog(c.env, 'catalog_category_admin', {op:'list'})
         : await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
@@ -110,7 +110,7 @@ categories.get('/', async (c) => {
  */
 categories.get('/tree', async (c) => {
   try {
-    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+    if (erpCataloguePreview(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const result = await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
       c.header('Cache-Control', 'no-store');
@@ -145,7 +145,7 @@ categories.get('/tree', async (c) => {
  */
 categories.get('/:id', async (c) => {
   try {
-    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+    if (erpCataloguePreview(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const result = await requestErpCatalog(c.env, 'catalog_categories', {});
       if (!Array.isArray(result?.categories)) return c.json({error: 'CATALOG_UNAVAILABLE'}, 503);
       c.header('Cache-Control', 'no-store');

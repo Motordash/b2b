@@ -1,6 +1,7 @@
 export interface CheckoutOriginEnv {
   ENVIRONMENT: string;
   ERP_CHECKOUT_ORIGIN?: string;
+  PORTAL_STAGE?: string;
   ERP_CHECKOUT_LIVE_ENABLED?: string;
   ERP_CHECKOUT_TOKEN?: string;
   ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN?: string;
@@ -17,6 +18,11 @@ export function erpCheckoutMode(env: CheckoutOriginEnv): 'live' | 'test' | undef
 export function erpFeatureEnabled(env: CheckoutOriginEnv, sandboxFlag?: string) {
   const mode = erpCheckoutMode(env);
   return mode === 'live' || (mode === 'test' && sandboxFlag === 'true');
+}
+
+export function erpCataloguePreview(env: CheckoutOriginEnv) {
+  return env.ENVIRONMENT === 'production' && env.PORTAL_STAGE === 'catalogue' &&
+    env.ERP_CHECKOUT_LIVE_ENABLED === 'false';
 }
 
 export class CheckoutClosedError extends Error {}
@@ -105,7 +111,9 @@ async function requestOrigin(
   payload: Record<string, unknown>,
 ) {
   const channelAdmin = action === 'admin-profile' || action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
-  const {url, headers} = originConnection(env, erpCheckoutMode(env), channelAdmin);
+  const previewRead = erpCataloguePreview(env) &&
+    ['catalog_list', 'catalog_detail', 'catalog_categories', 'catalog_admin_list', 'channel-list'].includes(action);
+  const {url, headers} = originConnection(env, previewRead ? 'live' : erpCheckoutMode(env), channelAdmin);
   const path = channelAdmin || action === 'order-quote' || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
   const route = action === 'archive-update' || action === 'customer-tax' || action === 'authorize-draft' ? 'bind?view=' + action : path;
   const response = await fetch(url.origin + '/checkout/' + route, {

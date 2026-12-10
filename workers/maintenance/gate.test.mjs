@@ -87,3 +87,17 @@ test('installation probe is private and disabled outside the protected preview',
   for (const opts of [{ENVIRONMENT:'development'},{PORTAL_STAGE:'erp'},{ERP_CHECKOUT_LIVE_ENABLED:'true'}])
     assert.equal((await gate.fetch(new Request(url,{headers}),{...vars,...opts})).status,404);
 });
+
+test('protected ERP catalogue keeps login, admin roles and the sales lock separate', async()=>{
+  const gate=await worker('api-gateway/production.mjs');
+  const vars={ENVIRONMENT:'production',ALLOWED_ORIGINS:origin,PORTAL_STAGE:'catalogue',PORTAL_PROXY_KEY:'private',ERP_CHECKOUT_LIVE_ENABLED:'false'};
+  const headers={'X-Portal-Proxy':'private'};
+  for(const path of ['/api/products','/api/categories','/api/commerce/operator/catalog','/api/commerce/operator/channel-stock']){
+    assert.equal((await gate.fetch(new Request(origin+path),vars)).status,503);
+    const result=await gate.fetch(new Request(origin+path,{headers}),vars);
+    assert.ok([401,403].includes(result.status),path+' returned '+result.status);
+  }
+  for(const path of ['/api/invoices','/auth/register','/api/products','/api/commerce/operator/channel-stock','/api/commerce/operator/catalog']){
+    for(const method of ['POST','PATCH','DELETE']) assert.equal((await gate.fetch(new Request(origin+path,{method,headers}),vars)).status,503);
+  }
+});

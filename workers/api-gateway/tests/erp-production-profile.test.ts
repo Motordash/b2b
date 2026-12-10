@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
-import { checkoutAvailability, erpFeatureEnabled, listChannelPolicies } from '@b2b/types';
+import { checkoutAvailability, erpFeatureEnabled, listChannelPolicies, requestErpCatalog, erpCheckoutMode } from '@b2b/types';
 import checkout from '../src/routes/invoices.routes';
 import admin, { connectionReport } from '../src/routes/admin/admin.routes';
 import { ensureErpCustomer } from '../src/utils/erp-profile';
@@ -283,4 +283,23 @@ it('protects the internal Stripe installation check', async () => {
   const res = await stripeWorker.fetch(new Request('https://internal/checkout/installation'), live);
   expect(res.status).toBe(403);
   expect(mocks.account).not.toHaveBeenCalled();
+});
+
+it('allows a protected native catalogue without enabling sales or any catalogue write', async () => {
+  const {gateway, api} = connectionsFixture();
+  const env = {...gateway, PORTAL_STAGE: 'catalogue'};
+  expect(erpCheckoutMode(env)).toBeUndefined();
+  expect(erpFeatureEnabled(env, 'true')).toBe(false);
+  api.mockResolvedValueOnce(Response.json({products: [], total: 0}));
+  await expect(requestErpCatalog(env, 'catalog_list', {limit: 1})).resolves.toMatchObject({total: 0});
+  expect(api.mock.calls[0][0]).toBe(origin + '/checkout/reserve?view=catalog_list');
+  expect(new Headers(api.mock.calls[0][1].headers).get('X-Checkout-Channel-Key')).toBeNull();
+  api.mockResolvedValueOnce(Response.json({products: [], total: 0}));
+  await requestErpCatalog(env, 'catalog_admin_list', {limit: 1});
+  expect(new Headers(api.mock.calls[1][1].headers).get('X-Checkout-Channel-Key')).toBe('fixture-admin');
+  await expect(requestErpCatalog(env, 'catalog_save', {})).rejects.toThrow();
+  await expect(requestErpCatalog(env, 'catalog_category_admin', {op: 'delete'})).rejects.toThrow();
+  await expect(requestErpCatalog({...env, PORTAL_STAGE: 'preview'}, 'catalog_list', {})).rejects.toThrow();
+  await expect(checkoutAvailability(env)).rejects.toThrow();
+  expect(api).toHaveBeenCalledTimes(2);
 });

@@ -7,7 +7,7 @@
 
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { Env, ContextVariables } from '../types';
-import { checkoutAvailability, requestErpCatalog, erpFeatureEnabled } from '@b2b/types';
+import { checkoutAvailability, requestErpCatalog, erpFeatureEnabled, erpCataloguePreview } from '@b2b/types';
 import { createDb } from '@b2b/db';
 import {
   getProducts,
@@ -76,7 +76,7 @@ function logErpCatalogError(error: unknown) {
  */
 products.get('/', async (c) => {
   try {
-    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+    if (erpCataloguePreview(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const q = c.req.query();
       const page = await requestErpCatalog(c.env, 'catalog_list', {
         q: q.search ?? '', category: q.category_id ?? '', brand: q.brand ?? '',
@@ -147,7 +147,7 @@ products.get('/', async (c) => {
  */
 products.get('/category/:categoryId', async (c) => {
   try {
-    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+    if (erpCataloguePreview(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const category = c.req.param('categoryId');
       const page = await requestErpCatalog(c.env, 'catalog_list', {
         category, limit: Number(c.req.query('limit') ?? 50), offset: Number(c.req.query('offset') ?? 0),
@@ -194,7 +194,7 @@ products.get('/category/:categoryId', async (c) => {
  */
 products.get('/:id', async (c) => {
   try {
-    if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+    if (erpCataloguePreview(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
       const result = await requestErpCatalog(c.env, 'catalog_detail', {id: c.req.param('id')});
       c.header('Cache-Control', 'no-store');
       return result?.product ? c.json(result.product) : c.json({error: 'products/not-found'}, 404);
