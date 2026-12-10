@@ -3,7 +3,7 @@
 # Deploy all workers to production
 # Usage: ./scripts/deploy-all-prod.sh
 
-set -e  # Exit on error
+set -eo pipefail  # Preserve the deployment status through the output filter.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -51,8 +51,9 @@ for WORKER in "${WORKERS[@]}"; do
   WORKER_DIR="$PROJECT_ROOT/workers/$WORKER"
   
   if [ ! -d "$WORKER_DIR" ]; then
-    echo -e "${YELLOW}⏭️  Skipping $WORKER (directory not found)${NC}"
-    continue
+    echo -e "${RED}Missing required Worker directory: $WORKER${NC}"
+    FAILED+=("$WORKER")
+    break
   fi
   
   echo "📦 Deploying $WORKER..."
@@ -65,6 +66,7 @@ for WORKER in "${WORKERS[@]}"; do
   else
     echo -e "${RED}❌ $WORKER deployment failed${NC}"
     FAILED+=("$WORKER")
+    break  # Do not switch the gateway when a dependency failed.
   fi
   
   echo ""

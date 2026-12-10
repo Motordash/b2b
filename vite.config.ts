@@ -28,7 +28,6 @@ export default defineConfig({
         manualChunks: {
           // Separate vendor chunks for better caching
           'vue-vendor': ['vue', 'vue-router', 'pinia', 'vue-i18n'],
-          'aws-sdk': ['@aws-sdk/client-s3', '@aws-sdk/s3-request-presigner'],
           'ui-vendor': ['@heroicons/vue', '@vueuse/core'],
         },
       },
