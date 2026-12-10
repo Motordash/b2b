@@ -56,7 +56,7 @@ const origin = 'https://4tparts.com';
 const cookie = '__Host-4tp_access';
 const lifetime = 8 * 3600;
 const encode = value => new TextEncoder().encode(value);
-const secure = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+const secure = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
   'X-Robots-Tag':'noindex, nofollow','X-Frame-Options':'DENY'};
 const now = () => Math.floor(Date.now()/1000);
 

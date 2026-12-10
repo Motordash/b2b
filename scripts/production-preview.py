@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import time
 import requests
 
 ACCOUNT = "7824f06799e44bc7e9bdc5570341991a"
@@ -91,7 +92,13 @@ def stage(role,expected,build,git):
         "annotations":{"workers/tag":git[:12],"workers/message":"4Tparts protected production preview "+git[:12]}})
     version=result["id"]
     print("Staged",role,version)
-    candidate=api(f"scripts/b2b-{role}/versions/{version}")["resources"]
+    for attempt in range(8):
+        try:
+            candidate=api(f"scripts/b2b-{role}/versions/{version}")["resources"]
+            break
+        except SystemExit as error:
+            if "100146" not in str(error) or attempt == 7: raise
+            time.sleep(2)
     bindings={b["name"]:b for b in candidate["bindings"]}
     assert bindings.keys()==env.keys()
     for key,setting in env.items():
@@ -124,7 +131,12 @@ def main():
     else: assert record["git"]==git
     assert old==opt.expected and active(role)==old
     api(f"scripts/b2b-{role}/deployments",{"strategy":"percentage","versions":[{"version_id":new,"percentage":100}]})
-    assert active(role)==new
+    for _ in range(8):
+        current=active(role)
+        if current==new: break
+        if current!=old: raise SystemExit("Unexpected deployment. Check active versions.")
+        time.sleep(2)
+    else: raise SystemExit("Read back deployment status before retrying.")
     print("Active",role,new)
 
 
