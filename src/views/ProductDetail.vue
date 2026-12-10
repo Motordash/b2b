@@ -206,9 +206,6 @@ watch(
 );
 
 const account = authStore.user?.id;
-function recordView(id: string, result: ProductWithRelations | null) {
-  if (account && authStore.isCustomer && result?.id === id) rememberView(account, id);
-}
 
 async function loadProduct() {
   const id = route.params.id;
@@ -219,7 +216,7 @@ async function loadProduct() {
     const result = await productStore.getProductById(encodeURIComponent(id));
     if (disposed || account !== authStore.user?.id) return;
     product.value = result;
-    recordView(id, result);
+    if (account && result?.id === id) rememberView(account, id);
     failed.value = !result && Boolean(productStore.error);
     if (result) quantity.value = result.min_order_quantity || 1;
   } catch {

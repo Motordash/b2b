@@ -112,11 +112,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <HomeHistory
-      v-if="auth.isCustomer && auth.user?.id"
-      :key="auth.user.id"
-      :account="auth.user.id"
-    />
+    <HomeHistory v-if="auth.user?.id" :key="auth.user.id" :account="auth.user.id" />
     <ProductCarousel />
 
     <section
