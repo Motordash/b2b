@@ -270,6 +270,15 @@
                     </p>
                     <p v-if="selectedInvoice.refund_finance_review" class="text-sm text-yellow-700">Financial review required in ERPNext</p>
                   </div>
+                  <div v-if="selectedInvoice.sendcloud" class="bg-gray-50 rounded-lg p-3 col-span-2">
+                    <p class="text-xs text-gray-500">Sendcloud · {{ selectedInvoice.sendcloud.option }}</p>
+                    <p class="text-sm font-medium" :class="selectedInvoice.sendcloud.review ? 'text-red-700' : 'text-gray-900'">
+                      {{ selectedInvoice.sendcloud.status }}
+                    </p>
+                    <p class="text-xs text-gray-600">Pakketgewicht volgens offerte ·
+                      {{ selectedInvoice.sendcloud.parcels_g.map(g => (g / 1000).toLocaleString('nl-BE') + ' kg').join(' + ') }}
+                    </p>
+                  </div>
                   <div v-if="selectedInvoice.stripe_invoice_id" class="bg-gray-50 rounded-lg p-3 col-span-2">
                     <p class="text-xs text-gray-500">Stripe Invoice</p>
                     <p class="text-xs font-mono text-gray-700 truncate">{{ selectedInvoice.stripe_invoice_id }}</p>
@@ -293,6 +302,13 @@
                         {{ item.b2b_sku ? `SKU: ${item.b2b_sku}` : '' }}
                         <span v-if="item.b2b_sku"> · </span>
                         Qty: {{ item.quantity }} × €{{ item.unit_price?.toFixed(2) }}
+                      </p>
+                      <p v-if="item.delivered_qty != null && selectedInvoice.stripe_status === 'paid'"
+                        class="text-xs text-gray-700">
+                        Uitgeleverd {{ item.delivered_qty }} van {{ item.quantity }}
+                        <strong v-if="item.delivered_qty < item.quantity" class="text-amber-800">
+                          · Openstaand {{ item.quantity - item.delivered_qty }}
+                        </strong>
                       </p>
                     </div>
                     <span class="text-sm font-medium text-gray-900 ml-3 whitespace-nowrap">€{{
@@ -376,6 +392,7 @@ interface Invoice {
   stripe_status: string;
   refunded_cents?: number;
   refund_finance_review?: boolean;
+  sendcloud?: { status: string; review: boolean; option: string; parcels_g: number[] } | null;
   subtotal: number;
   tax: number;
   shipping: number;
@@ -401,6 +418,7 @@ interface InvoiceItem {
   product_name: string | null;
   b2b_sku: string | null;
   quantity: number;
+  delivered_qty?: number;
   unit_price: number;
   total_price: number;
 }

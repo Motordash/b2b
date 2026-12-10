@@ -427,9 +427,13 @@
     "title": "Kasse",
     "subtitle": "Schließen Sie Ihre B2B-Bestellung ab",
     "quote": {
+      "parcels": "{count} Pakete",
       "loading": "ERPNext berechnet den Gesamtbetrag…",
       "country": "Lieferland auswählen, um den Gesamtbetrag anzuzeigen.",
-      "unavailable": "Preis oder Bestand kann nicht bestätigt werden. Bitte den Warenkorb prüfen.",
+      "postcode": "Geben Sie Ihre belgische Postleitzahl für die Versandkosten ein.",
+      "manual": "Bitte kontaktieren Sie uns für ein Versandangebot zu dieser Bestellung.",
+      "atCheckout": "Versand und MwSt. werden an der Kasse berechnet.",
+      "unavailable": "Preis, Versandkosten oder Bestand konnten nicht bestätigt werden. Bitte versuchen Sie es erneut.",
       "destination": "Dieser Testshop liefert innerhalb Belgiens.",
       "retry": "Neu berechnen"
     },

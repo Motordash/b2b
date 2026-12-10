@@ -219,3 +219,24 @@ it.each([['invoice.paid','paid'],['invoice.voided','void'],['invoice.deleted','d
     expect(stubs.lookupOrder).not.toHaveBeenCalled();
     expect(stubs.update).not.toHaveBeenCalled();
   });
+
+it('quotes the Belgian postcode without forwarding an address or a browser shipping price', async () => {
+  const sums = {subtotal_cents:999, shipping_cents:713, tax_cents:360, total_cents:2072, shipping_grams:1000, parcel_count:1};
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({...sums, private_cost:648}))
+    .mockResolvedValueOnce(Response.json({shipping:'manual'}, {status:409}));
+  vi.stubGlobal('fetch', fetch);
+  const quote = (zip_code: string) => checkout.request('/quote', {method:'POST', body: JSON.stringify({
+    country:'BE', zip_code, lines:cart.items, street:'private', shipping_cost:1,
+  })}, {...env, ERP_PORTAL_ORDERS_ENABLED:'true', COMMERCE_LIMITER:{limit: async () => ({success:true})}});
+  expect((await quote('100')).status).toBe(422);
+  expect(fetch).not.toHaveBeenCalled();
+  const result = await quote('1000');
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual(sums);
+  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({country:'BE', zip_code:'1000', lines:cart.items,
+    buyer:'buyer', email:'buyer@example.invalid', customer:'cus_test'});
+  const manual = await quote('1000');
+  expect(manual.status).toBe(409);
+  expect(await manual.json()).toEqual({code:'shipping/manual'});
+  expect(stubs.invoice).not.toHaveBeenCalled();
+});

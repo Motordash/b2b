@@ -427,9 +427,13 @@
     "title": "Checkout",
     "subtitle": "Complete your B2B order",
     "quote": {
+      "parcels": "{count} parcels",
       "loading": "ERPNext is calculating your total…",
       "country": "Select a delivery country to see the total.",
-      "unavailable": "We could not confirm the price or stock. Check your basket.",
+      "postcode": "Enter your Belgian postcode to calculate shipping.",
+      "manual": "Please contact us for a shipping quote for this order.",
+      "atCheckout": "Shipping and VAT are calculated at checkout.",
+      "unavailable": "We could not confirm pricing, shipping or availability. Please try again.",
       "destination": "This test checkout delivers within Belgium.",
       "retry": "Recalculate"
     },

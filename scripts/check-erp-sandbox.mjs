@@ -44,8 +44,15 @@ assert.ok(history.invoices.some(invoice => invoice.erp_invoice), 'Expected a nat
 assert.equal(adminHistory.success, true);
 const lines = [{product: article.id, price: article.stripe_price_id, quantity: 1}];
 const [quote] = await Promise.all([
-  request('/api/invoices/quote', customer, {country: 'BE', lines}),
+  request('/api/invoices/quote', customer, {country: 'BE', zip_code: '1000', lines}),
+  request('/api/invoices/quote', customer, {country: 'BE', lines}, 422),
   request('/api/invoices/quote', customer, {country: 'NL', lines}, 409),
 ]);
-assert.deepEqual(quote, {subtotal_cents: 999, shipping_cents: 700, tax_cents: 357, total_cents: 2056});
+assert.equal(quote.subtotal_cents, 999);
+assert.equal(quote.shipping_grams, 1000);
+assert.equal(quote.parcel_count, 1);
+assert.ok(Number.isSafeInteger(quote.shipping_cents) && quote.shipping_cents > 0);
+assert.equal(quote.tax_cents, Math.round((999 + quote.shipping_cents) * 21 / 100));
+assert.equal(quote.total_cents, 999 + quote.shipping_cents + quote.tax_cents);
+console.log('Belgian test quote (cents)', quote.shipping_cents, quote.tax_cents, quote.total_cents);
 console.log('PASS: test identities, role restrictions, ERP stock, invoice history and Belgian quote. No order submitted.');

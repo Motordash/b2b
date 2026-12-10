@@ -20,6 +20,7 @@ export function erpFeatureEnabled(env: CheckoutOriginEnv, sandboxFlag?: string) 
 }
 
 export class CheckoutClosedError extends Error {}
+export class ManualShippingError extends Error {}
 
 export class InvalidChannelPolicy extends Error {}
 
@@ -108,7 +109,13 @@ async function requestOrigin(
   });
   if ((action === 'customer' || action === 'admin-profile' || action === 'reserve' || action === 'order-quote') && (response.status === 422 || response.status === 403) &&
       response.headers.get('content-type')?.includes('application/json')) throw new CustomerProfileError(response.status);
-  if (response.status === 409) return null;
+  if (response.status === 409) {
+    if (action === 'order-quote' && response.headers.get('content-type')?.includes('application/json')) {
+      const reason = await response.json() as {shipping?: string};
+      if (reason.shipping === 'manual') throw new ManualShippingError();
+    }
+    return null;
+  }
   if (channelAdmin && response.status === 422) throw new InvalidChannelPolicy();
   if (action === 'reserve' && response.status === 410) throw new CheckoutClosedError('Checkout is closed');
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
@@ -165,11 +172,12 @@ export interface CheckoutQuoteLine {
 export async function fetchPortalQuote(env: CheckoutOriginEnv, payload: Record<string, unknown>) {
   const sums = await requestOrigin(env, 'order-quote', payload);
   if (!sums) return null;
-  const fields = ['subtotal_cents', 'shipping_cents', 'tax_cents', 'total_cents'];
+  const fields = ['subtotal_cents', 'shipping_cents', 'tax_cents', 'total_cents', 'shipping_grams', 'parcel_count'];
   if (fields.some(key => typeof sums[key] !== 'number' || !Number.isSafeInteger(sums[key]) || Number(sums[key]) < 0) ||
+      !sums.shipping_cents || !sums.shipping_grams || !sums.parcel_count || Number(sums.parcel_count) > 50 ||
       Number(sums.subtotal_cents) + Number(sums.shipping_cents) + Number(sums.tax_cents) !== sums.total_cents)
     throw new Error('ERP checkout quote did not balance');
-  return sums;
+  return Object.fromEntries(fields.map(key => [key, sums[key]]));
 }
 
 export async function reservePortalOrder(env: CheckoutOriginEnv, payload: Record<string, unknown>) {

@@ -16,6 +16,7 @@ import {
   CheckoutClosedError,
   CustomerProfileError,
   fetchPortalQuote,
+  ManualShippingError,
   reservePortalOrder,
   portalOrders,
   erpFeatureEnabled,
@@ -227,6 +228,7 @@ invoices.post('/quote', requireStripeCustomerMiddleware, async c => {
   if (user.role !== 'customer' || !user.isVerified) return c.json({message:'Account niet vrijgegeven.'}, 403);
   const input = await c.req.json().catch(() => null);
   if (!input || typeof input.country !== 'string' || input.country.length > 40 ||
+      (input.country === 'BE' && (typeof input.zip_code !== 'string' || !/^[1-9][0-9]{3}$/.test(input.zip_code))) ||
       !Array.isArray(input.lines) || !input.lines.length || input.lines.length > 100)
     return c.json({message:'Ongeldige winkelmand.'}, 422);
   if (!(await c.env.COMMERCE_LIMITER?.limit({key:'quote:' + user.userId}))?.success)
@@ -234,9 +236,10 @@ invoices.post('/quote', requireStripeCustomerMiddleware, async c => {
   c.header('Cache-Control', 'no-store');
   try {
     const quote = await fetchPortalQuote(c.env, {buyer:user.userId, email:user.email, customer:user.stripeCustomerId,
-      lines:input.lines, country:input.country});
+      lines:input.lines, country:input.country, zip_code: input.zip_code});
     return quote ? c.json(quote) : c.json({message:'Prijs, voorraad of afleverland niet beschikbaar.'}, 409);
   } catch (error) {
+    if (error instanceof ManualShippingError) return c.json({code: 'shipping/manual'}, 409);
     if (error instanceof CustomerProfileError) return c.json({message:'Account niet vrijgegeven.'}, error.status);
     return c.json({message:'ERPNext kan geen prijs bevestigen.'}, 503);
   }

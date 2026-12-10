@@ -377,9 +377,12 @@
               <div class="flex justify-between text-base">
                 <span class="text-gray-700 font-medium">{{
                   $t('checkout.summary.shipping', {
-                    weight: cartStore.total_weight.toFixed(2),
+                    weight: nativeCheckout && quote ? (quote.shipping_grams / 1000).toFixed(3) : cartStore.total_weight.toFixed(2),
                   })
                 }}</span>
+                <span v-if="nativeCheckout && quote && quote.parcel_count > 1" class="text-sm">
+                  {{ $t('checkout.quote.parcels', { count: quote.parcel_count }) }}
+                </span>
                 <span class="text-gray-900 font-semibold">€{{ formatPrice(shipping) }}</span>
               </div>
               <div v-if="nativeCheckout ? tax > 0 : cartStore.should_show_vat" class="flex justify-between text-base">
@@ -564,7 +567,7 @@ const form = ref({
 });
 
 const nativeCheckout = import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true';
-type Totals = { subtotal_cents: number; tax_cents: number; shipping_cents: number; total_cents: number };
+type Totals = { subtotal_cents: number; tax_cents: number; shipping_cents: number; total_cents: number; shipping_grams: number; parcel_count: number };
 const quote = ref<Totals>();
 const quoteError = ref('');
 const quoteRefresh = ref(0);
@@ -575,6 +578,7 @@ const tax = computed(() => nativeCheckout ? (quote.value?.tax_cents ?? 0) / 100 
 const total = computed(() => nativeCheckout ? (quote.value?.total_cents ?? 0) / 100 : cartStore.grand_total);
 const quoteRequest = computed(() => ({
   country: form.value.shippingAddress.country,
+  zip_code: form.value.shippingAddress.zip_code?.trim() || '',
   lines: cartStore.items.map(item => ({product: item.product_id, price: item.product.stripe_price_id, quantity: item.quantity})),
 }));
 if (nativeCheckout) {
@@ -582,17 +586,23 @@ if (nativeCheckout) {
     quote.value = undefined;
     quoteError.value = '';
     if (!body.country || !body.lines.length) return;
+    if (body.country !== 'BE') { quoteError.value = 'destination'; return; }
+    if (!/^[1-9][0-9]{3}$/.test(body.zip_code)) { quoteError.value = 'postcode'; return; }
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const url = (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8787') + '/api/invoices/quote';
         const response = await authStore.authenticatedFetch(url, {method: 'POST', signal: controller.signal,
           headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)});
-        if (!response.ok) throw new Error();
         const result = await response.json();
-        if (!controller.signal.aborted) quote.value = result;
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          quoteError.value = result.code === 'shipping/manual' ? 'manual' : 'unavailable';
+          return;
+        }
+        quote.value = result;
       } catch {
-        if (!controller.signal.aborted) quoteError.value = body.country === 'BE' ? 'unavailable' : 'destination';
+        if (!controller.signal.aborted) quoteError.value = 'unavailable';
       }
     }, 200);
     onCleanup(() => { clearTimeout(timer); controller.abort(); });

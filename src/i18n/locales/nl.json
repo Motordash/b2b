@@ -427,9 +427,13 @@
     "title": "Afrekenen",
     "subtitle": "Voltooi uw B2B-bestelling",
     "quote": {
+      "parcels": "{count} pakketten",
       "loading": "ERPNext berekent je totaal…",
       "country": "Kies je afleverland om het totaal te zien.",
-      "unavailable": "Prijs of voorraad kan niet worden bevestigd. Controleer je winkelmand.",
+      "postcode": "Vul je Belgische postcode in om de verzendkosten te berekenen.",
+      "manual": "Voor deze bestelling is een verzendofferte nodig. Neem contact met ons op.",
+      "atCheckout": "Verzending en btw worden bij het afrekenen berekend.",
+      "unavailable": "We kunnen de prijs, verzendkosten of voorraad niet bevestigen. Probeer opnieuw.",
       "destination": "Deze testcheckout ondersteunt levering in België.",
       "retry": "Opnieuw berekenen"
     },

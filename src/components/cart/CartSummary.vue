@@ -15,40 +15,43 @@
         <span class="text-gray-900 font-medium"> €{{ formatPrice(subtotal) }} </span>
       </div>
 
-      <!-- Shipping -->
-      <div class="flex justify-between text-xs sm:text-sm">
-        <span class="text-gray-600">{{ $t('cart.shipping') }}</span>
-        <span :class="shipping_cost === 0 ? 'text-success-600 font-bold' : 'text-gray-900 font-medium'">
-          <template v-if="shipping_cost === 0">
-            {{ $t('cart.free') }}
-          </template>
-          <template v-else> €{{ formatPrice(shipping_cost) }} </template>
-        </span>
-      </div>
+      <p v-if="nativeCheckout" class="text-sm text-gray-600">{{ $t('checkout.quote.atCheckout') }}</p>
+      <template v-else>
+        <!-- Shipping -->
+        <div class="flex justify-between text-xs sm:text-sm">
+          <span class="text-gray-600">{{ $t('cart.shipping') }}</span>
+          <span :class="shipping_cost === 0 ? 'text-success-600 font-bold' : 'text-gray-900 font-medium'">
+            <template v-if="shipping_cost === 0">
+              {{ $t('cart.free') }}
+            </template>
+            <template v-else> €{{ formatPrice(shipping_cost) }} </template>
+          </span>
+        </div>
 
-      <!-- Tax (only for Belgian customers) -->
-      <div v-if="should_show_vat" class="flex justify-between text-xs sm:text-sm">
-        <span class="text-gray-600">{{ $t('cart.vat') }}</span>
-        <span class="text-gray-900 font-medium"> €{{ formatPrice(tax) }} </span>
-      </div>
+        <!-- Tax (only for Belgian customers) -->
+        <div v-if="should_show_vat" class="flex justify-between text-xs sm:text-sm">
+          <span class="text-gray-600">{{ $t('cart.vat') }}</span>
+          <span class="text-gray-900 font-medium"> €{{ formatPrice(tax) }} </span>
+        </div>
 
-      <!-- Divider -->
-      <hr class="border-primary-200" />
+        <!-- Divider -->
+        <hr class="border-primary-200" />
 
-      <!-- Total -->
-      <div class="flex justify-between text-sm sm:text-base font-bold pt-1">
-        <span class="text-gray-900">{{ $t('cart.total') }}</span>
-        <span class="text-primary-700"> €{{ formatPrice(grand_total) }} </span>
-      </div>
+        <!-- Total -->
+        <div class="flex justify-between text-sm sm:text-base font-bold pt-1">
+          <span class="text-gray-900">{{ $t('cart.total') }}</span>
+          <span class="text-primary-700"> €{{ formatPrice(grand_total) }} </span>
+        </div>
 
-      <!-- VAT Info (only for Belgian customers) -->
-      <p v-if="should_show_vat" class="text-xs text-gray-500 mt-2">
-        {{ $t('cart.vatInfo') }}
-      </p>
-      <!-- VAT Exempt notice (for non-Belgian customers) -->
-      <p v-else class="text-xs text-success-600 mt-2 font-medium">
-        {{ $t('cart.vatExempt') || 'VAT exempt (Intra-EU B2B delivery)' }}
-      </p>
+        <!-- VAT Info (only for Belgian customers) -->
+        <p v-if="should_show_vat" class="text-xs text-gray-500 mt-2">
+          {{ $t('cart.vatInfo') }}
+        </p>
+        <!-- VAT Exempt notice (for non-Belgian customers) -->
+        <p v-else class="text-xs text-success-600 mt-2 font-medium">
+          {{ $t('cart.vatExempt') || 'VAT exempt (Intra-EU B2B delivery)' }}
+        </p>
+      </template>
     </div>
 
     <!-- Action Buttons -->
@@ -97,6 +100,7 @@ const emit = defineEmits<{
   close: [];
 }>();
 
+const nativeCheckout = import.meta.env.VITE_ERP_CATALOG_ENABLED === 'true';
 const cartStore = useCartStore();
 const router = useRouter();
 const isLoading = ref(false);
