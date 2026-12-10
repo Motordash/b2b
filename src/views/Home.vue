@@ -11,6 +11,7 @@ import {
 } from '@heroicons/vue/24/outline';
 import { useAuthStore } from '@/stores/auth';
 import { useCategoryStore } from '@/stores/categories';
+import HomeHistory from '@/components/product/HomeHistory.vue';
 import ProductCarousel from '@/components/product/ProductCarousel.vue';
 
 const auth = useAuthStore();
@@ -111,6 +112,11 @@ onMounted(() => {
       </div>
     </section>
 
+    <HomeHistory
+      v-if="auth.isCustomer && auth.user?.id"
+      :key="auth.user.id"
+      :account="auth.user.id"
+    />
     <ProductCarousel />
 
     <section

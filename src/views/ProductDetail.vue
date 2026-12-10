@@ -8,6 +8,7 @@ import {
 } from '@heroicons/vue/24/outline';
 import { priceFormatter } from '@/utils/price';
 import QuantityInput from '../components/product/QuantityInput.vue';
+import { rememberView } from '@/components/product/history';
 import StockLabel from '../components/product/StockLabel.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProductStore } from '../stores/products';
@@ -30,17 +31,22 @@ const notificationStore = useNotificationStore();
 const { t, locale } = useI18n();
 const currency = computed(() => priceFormatter(locale.value));
 const previous = router.options.history.state.back;
+const fromHome = previous === '/';
 const fromCatalog =
   typeof previous === 'string' && /^\/products(?:\/category\/[^/?#]+)?(?:[?#]|$)/.test(previous);
 const failed = ref(false);
 const inCart = computed(() => (product.value ? cartStore.getItemQuantity(product.value.id) : 0));
 
 function back() {
-  if (fromCatalog) router.back();
+  if (fromCatalog || fromHome) router.back();
   else void router.push({ name: 'Products' });
 }
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
-onBeforeUnmount(() => clearTimeout(feedbackTimer));
+let disposed = false;
+onBeforeUnmount(() => {
+  disposed = true;
+  clearTimeout(feedbackTimer);
+});
 
 const product = ref<ProductWithRelations | null>(null);
 const isLoading = ref(true);
@@ -199,6 +205,11 @@ watch(
   { immediate: true }
 );
 
+const account = authStore.user?.id;
+function recordView(id: string, result: ProductWithRelations | null) {
+  if (account && authStore.isCustomer && result?.id === id) rememberView(account, id);
+}
+
 async function loadProduct() {
   const id = route.params.id;
   if (typeof id !== 'string' || !id) return;
@@ -206,7 +217,9 @@ async function loadProduct() {
   isLoading.value = true;
   try {
     const result = await productStore.getProductById(encodeURIComponent(id));
+    if (disposed || account !== authStore.user?.id) return;
     product.value = result;
+    recordView(id, result);
     failed.value = !result && Boolean(productStore.error);
     if (result) quantity.value = result.min_order_quantity || 1;
   } catch {
@@ -228,7 +241,13 @@ onMounted(loadProduct);
       @click="back"
     >
       <ArrowLeftIcon class="size-4" aria-hidden="true" />
-      {{ fromCatalog ? t('catalog.backToResults') : t('catalog.back') }}
+      {{
+        fromHome
+          ? t('portal.backHome')
+          : fromCatalog
+            ? t('catalog.backToResults')
+            : t('catalog.back')
+      }}
     </button>
 
     <div

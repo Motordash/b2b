@@ -13,10 +13,12 @@ import type { Product, CartItem } from '../../types';
 interface Props {
   product: Product;
   list?: boolean;
+  previousQuantity?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   list: false,
+  previousQuantity: 0,
 });
 
 const emit = defineEmits<{
@@ -67,7 +69,7 @@ const minInputValue = computed(() => {
   return minSelectableQuantity.value;
 });
 
-const quantity = ref(0);
+const quantity = ref(props.previousQuantity);
 const isLoading = ref(false);
 
 const validateQuantity = () => {
@@ -195,8 +197,11 @@ watch(
         >
           {{ product.name }}
         </h3>
+        <p v-if="previousQuantity" class="text-sm font-medium text-primary-700">
+          <slot name="previous" />
+        </p>
         <p
-          v-if="product.brand || categoryName || product.barcode"
+          v-else-if="product.brand || categoryName || product.barcode"
           class="max-w-full truncate text-xs text-secondary-600"
         >
           {{ [product.brand, categoryName, product.barcode].filter(Boolean).join(' · ') }}
