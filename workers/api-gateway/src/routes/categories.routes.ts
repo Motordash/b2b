@@ -1,3 +1,4 @@
+import { erpPreparation } from '@b2b/types';
 /**
  * Categories Routes - Direct Database Operations
  *
@@ -27,7 +28,7 @@ const categories = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 categories.use('*', async (c, next) => {
   if (c.req.method === 'GET') return next();
   if (c.get('user')?.role !== 'admin') return c.json({error: 'forbidden'}, 403);
-  if (erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
+  if (erpPreparation(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) {
     const suffix = new URL(c.req.url).pathname.replace(/^.*\/categories\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
     const method = c.req.method;
     const body = method === 'DELETE' ? {} : await c.req.json();

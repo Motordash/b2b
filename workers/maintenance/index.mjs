@@ -134,7 +134,16 @@ export default {
       (!url.pathname.startsWith('/assets/') && !url.pathname.includes('.') ? assets['/index.html'] : null);
     if(!item)return new Response(null,{status:404,headers:secure});
     const [type,encoded]=item;
-    const data=req.method==='HEAD'?null:Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+    let data=req.method==='HEAD'?null:Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+    if (data && type.startsWith('text/html')) {
+      const html=new TextDecoder().decode(data);
+      if (html.includes('Besloten beheer &middot; Bestellen uit')) {
+        const ready=await env.GATEWAY.fetch(new Request('https://gateway.internal/internal/4tparts/preparation',
+          {headers:{'X-Portal-Proxy':env.PORTAL_PROXY_KEY}})).then(r=>r.status===204).catch(()=>false);
+        if (!ready) data=encode(html.replace('<div id="app">','<div id="app" data-portal-readonly>')
+          .replace('Besloten beheer &middot; Bestellen uit','Productiepreview &middot; Alleen bekijken'));
+      }
+    }
     return new Response(data,{headers:{...secure,'Content-Type':type}});
   }
 };

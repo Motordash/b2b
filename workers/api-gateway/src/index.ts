@@ -9,13 +9,14 @@
  * This replaces the microservices proxy pattern with direct database access,
  * eliminating HTTP overhead and simplifying the codebase.
  */
-import { erpFeatureEnabled } from '@b2b/types';
+import { erpFeatureEnabled, checkErpConnection } from '@b2b/types';
 import { Hono } from 'hono';
 import type { Env, ContextVariables } from './types';
 import { corsMiddleware } from './middleware/cors';
 import { loggingMiddleware } from './middleware/logging';
 import { rateLimitMiddleware } from './middleware/rateLimit';
-import { authMiddleware } from './middleware/auth';
+import { authMiddleware, adminMiddleware } from './middleware/auth';
+import { saveProductPhoto } from './routes/product-photo';
 
 // Routes - Direct database operations
 import stockPreviewRoutes from './commerce/stock-preview.routes';
@@ -24,6 +25,8 @@ import categoriesRoutes from './routes/categories.routes';
 import invoicesRoutes from './routes/invoices.routes';
 import authRoutes from './routes/auth.routes';
 import adminRoutes from './routes/admin/admin.routes';
+
+export const preparationReady = (env: Env) => checkErpConnection(env, 'gateway', false, true);
 
 const app = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -62,6 +65,11 @@ app.get('/health', (c) => {
 // AUTH ROUTES → Direct D1 Database
 // ============================================================================
 app.route('/auth', authRoutes);
+app.post('/api/images', adminMiddleware, async c => {
+  const key = 'photo:' + c.get('user').userId;
+  if (!(await c.env.COMMERCE_LIMITER?.limit({ key }))?.success) return c.body(null, 429);
+  return saveProductPhoto(c.req.raw, c.env.PRODUCT_IMAGES);
+});
 app.route('/api/commerce', stockPreviewRoutes);
 
 // ============================================================================

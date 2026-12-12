@@ -8,7 +8,7 @@
 import { Hono } from 'hono';
 import type { Env } from '../../types';
 import { callService } from '../../utils/service-calls';
-import { checkErpConnection, erpCheckoutMode, searchAdminCustomerAccounts, CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
+import { checkErpConnection, erpCheckoutMode, erpCustomerMode, searchAdminCustomerAccounts, CustomerProfileError, type EmailQueueMessage, type User } from '@b2b/types';
 import { buildUserResponse, ensureErpCustomer, profileEmails, usesErpProfile } from '../../utils/erp-profile';
 import { adminMiddleware, type AuthenticatedUser } from '../../middleware/auth';
 import { createDb } from '@b2b/db';
@@ -82,7 +82,7 @@ admin.get('/users', async (c) => {
     const offset = (page - 1) * limit;
 
     const native = new Map<string, User>();
-    const live = erpCheckoutMode(c.env) === 'live';
+    const live = erpCustomerMode(c.env) === 'live';
     if (search && !live) {
       // Only the configured cohort needs native names for inclusion in the paginated search.
       await Promise.all(profileEmails(c.env).map(async email => {
@@ -200,6 +200,9 @@ admin.put('/users/:userId', async (c) => {
     // Build update data (only allowed fields)
     const updateData: Record<string, any> = {};
 
+    if (erpCustomerMode(c.env) === 'live' && (body.role !== undefined ||
+        (body.is_verified !== undefined && body.is_verified !== false && body.is_verified !== 0)))
+      return c.json({error: 'Use the customer approval action'}, 422);
     if (body.role !== undefined) updateData.role = body.role;
     if (body.company_name !== undefined) updateData.company_name = body.company_name;
     if (body.first_name !== undefined) updateData.first_name = body.first_name;
@@ -301,7 +304,11 @@ admin.post('/users/:userId/verify', async (c) => {
       );
     }
 
-    // Verify user
+    // Never approve a portal customer whose Stripe or ERP identity is still pending.
+    if (erpCustomerMode(c.env) === 'live') {
+      if (existingUser.role !== 'customer') return c.json({error: 'Invalid account role'}, 403);
+      await ensureErpCustomer(c.env, existingUser);
+    }
     const verifiedUser = await verifyUser(db, userId);
 
     if (!verifiedUser) {
@@ -316,7 +323,7 @@ admin.post('/users/:userId/verify', async (c) => {
 
     console.log('✅ [Admin] User verified:', verifiedUser.email);
 
-    // Queue verification email (NON-BLOCKING)
+    // Report a queue failure without rolling back an already approved account.
     try {
       const emailMessage: EmailQueueMessage = {
         type: 'account-verified',
@@ -328,11 +335,13 @@ admin.post('/users/:userId/verify', async (c) => {
       await c.env.EMAIL_QUEUE.send(emailMessage);
       console.log('✅ [Admin] Verification email queued');
     } catch (emailError) {
-      console.error('⚠️ [Admin] Failed to queue verification email:', emailError);
+      console.error('[Admin] Verification email queue failed');
+      return c.json({code:'admin/approved-email-pending',
+        message:'Klant goedgekeurd. De bevestigingsmail kon niet worden klaargezet.'}, 503);
     }
 
-    // Send Telegram notification (NON-BLOCKING)
-    notifyUserVerified(c.env, {
+    // Keep the request alive until the notification attempt completes.
+    await notifyUserVerified(c.env, {
       email: verifiedUser.email,
       firstName: verifiedUser.first_name ?? undefined,
       lastName: verifiedUser.last_name ?? undefined,

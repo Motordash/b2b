@@ -20,8 +20,17 @@ export function erpFeatureEnabled(env: CheckoutOriginEnv, sandboxFlag?: string) 
   return mode === 'live' || (mode === 'test' && sandboxFlag === 'true');
 }
 
+export function erpPreparation(env: CheckoutOriginEnv) {
+  return env.ENVIRONMENT === 'production' && env.PORTAL_STAGE === 'preparation' &&
+    env.ERP_CHECKOUT_LIVE_ENABLED === 'false';
+}
+
+export function erpCustomerMode(env: CheckoutOriginEnv) {
+  return erpPreparation(env) ? 'live' : erpCheckoutMode(env);
+}
+
 export function erpCataloguePreview(env: CheckoutOriginEnv) {
-  return env.ENVIRONMENT === 'production' && env.PORTAL_STAGE === 'catalogue' &&
+  return env.ENVIRONMENT === 'production' && ['catalogue', 'preparation'].includes(env.PORTAL_STAGE || '') &&
     env.ERP_CHECKOUT_LIVE_ENABLED === 'false';
 }
 
@@ -82,7 +91,7 @@ function originConnection(env: CheckoutOriginEnv, mode: 'live' | 'test' | undefi
 }
 
 // Works before the sales switch. No caller-controlled paths, request bodies or write methods.
-export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway' | 'stripe', installation = false): Promise<boolean> {
+export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway' | 'stripe', installation = false, preparing = false): Promise<boolean> {
   try {
     const production = env.ENVIRONMENT === 'production';
     if (!production && env.ENVIRONMENT !== 'development') return false;
@@ -99,7 +108,8 @@ export async function checkErpConnection(env: CheckoutOriginEnv, role: 'gateway'
       return result.role === role && result.mode === 'installed' && result.app === 'b2b_checkout' &&
         result.version === '0.2.0' && result.commerce === false;
     }
-    return result.role === role && result.mode === (production ? 'production' : 'test');
+    return result.role === role && result.mode === (production ? 'production' : 'test') &&
+      (!preparing || (erpPreparation(env) && result.preparation === true));
   } catch {
     return false;
   }
@@ -113,7 +123,9 @@ async function requestOrigin(
   const channelAdmin = action === 'admin-profile' || action === 'admin-orders' || action === 'channel-list' || action === 'channel-save' || action === 'catalog_admin_list' || action === 'catalog_save' || action === 'catalog_category_admin';
   const previewRead = erpCataloguePreview(env) &&
     ['catalog_list', 'catalog_detail', 'catalog_categories', 'catalog_admin_list', 'channel-list'].includes(action);
-  const {url, headers} = originConnection(env, previewRead ? 'live' : erpCheckoutMode(env), channelAdmin);
+  const prepare = erpPreparation(env) &&
+    ['catalog_save', 'catalog_category_admin', 'customer', 'customer-tax', 'admin-profile'].includes(action);
+  const {url, headers} = originConnection(env, previewRead || prepare ? 'live' : erpCheckoutMode(env), channelAdmin);
   const path = channelAdmin || action === 'order-quote' || action === 'portal-orders' || action.startsWith('catalog_') || action === 'availability' ? 'reserve?view=' + action : action;
   const route = action === 'archive-update' || action === 'customer-tax' || action === 'authorize-draft' ? 'bind?view=' + action : path;
   const response = await fetch(url.origin + '/checkout/' + route, {

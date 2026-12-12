@@ -1,3 +1,4 @@
+import { customerStripeClient } from '../services/checkout-settlement';
 /**
  * Stripe Webhook Routes - REFACTORED
  *
@@ -19,7 +20,7 @@
 import { checkoutInvoiceReference, checkoutStripeClient, refreshCheckoutRefund, settleCheckoutInvoice, syncHistoricalInvoice } from '../services/checkout-settlement';
 import { checkoutRefundEvents } from '../services/checkout-refunds';
 import { Hono } from 'hono';
-import { syncErpCustomerVat, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
+import { syncErpCustomerVat, erpCheckoutMode, erpFeatureEnabled, erpPreparation } from '@b2b/types';
 import Stripe from 'stripe';
 import { createDb, eq } from '@b2b/db';
 import * as schema from '@b2b/db/schema';
@@ -114,13 +115,16 @@ webhooks.post('/', async (c) => {
       return c.json({received: true});
     }
 
-    if (erpFeatureEnabled(c.env, c.env.ERP_CUSTOMER_VAT_ENABLED) &&
+    if ((erpPreparation(c.env) || erpFeatureEnabled(c.env, c.env.ERP_CUSTOMER_VAT_ENABLED)) &&
         ['customer.tax_id.created', 'customer.tax_id.updated', 'customer.tax_id.deleted'].includes(event.type)) {
-      if (!matchesProfile) return c.json({error: 'Unexpected Stripe tax event'}, 400);
+      const live = mode === 'live' || erpPreparation(c.env);
+      const expected = live ? c.env.ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT : c.env.ERP_CHECKOUT_STRIPE_ACCOUNT;
+      if (event.livemode !== live || (event.account && event.account !== expected))
+        return c.json({error: 'Unexpected Stripe tax event'}, 400);
       const eventTax = event.data.object as Stripe.TaxId;
       if (eventTax.type === 'eu_vat' && typeof eventTax.customer === 'string') {
         try {
-          const accountClient = await checkoutStripeClient(c.env);
+          const accountClient = await customerStripeClient(c.env);
           let tax = eventTax;
           let deleted = event.type === 'customer.tax_id.deleted';
           if (!deleted) {

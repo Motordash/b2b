@@ -209,14 +209,14 @@ auth.post('/register', async (c) => {
         );
       }
     } catch (stripeError: any) {
-      console.error('[Auth] Stripe service error:', stripeError);
+      console.error('[Auth] Stripe customer registration failed');
       // Rollback user creation if Stripe fails
       await deleteUserById(db, userId);
       return c.json(
         {
           error: 'Failed to create payment account',
           code: 'auth/stripe-failed',
-          message: stripeError.message || 'Please try again or contact support.',
+          message: 'Please try again or contact support.',
         },
         500
       );
@@ -283,7 +283,7 @@ auth.post('/register', async (c) => {
     }
 
     // Notify admins via Telegram
-    notifyUserRegistered(c.env, {
+    await notifyUserRegistered(c.env, {
       email: user.email,
       companyName: user.company_name ?? undefined,
       firstName: user.first_name ?? undefined,

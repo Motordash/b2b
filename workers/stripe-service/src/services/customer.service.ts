@@ -10,8 +10,8 @@
  */
 
 import type Stripe from 'stripe';
-import { erpCheckoutMode } from '@b2b/types';
-import { checkoutStripeClient, verifyCheckoutCustomer } from './checkout-settlement';
+import { erpCustomerMode } from '@b2b/types';
+import { customerStripeClient, verifyCheckoutCustomer } from './checkout-settlement';
 import type { Env, CustomerInput, CustomerUpdateInput } from '../types';
 import { getStripeClient, handleStripeError, validateRequired } from '../utils/stripe.utils';
 import { getCountryCode, getPreferredLocale } from '../utils/country-codes';
@@ -126,8 +126,8 @@ export async function createCustomer(env: Env, input: CustomerInput): Promise<st
     // Validate required fields
     validateRequired(input, ['email']);
 
-    const stripe = erpCheckoutMode(env) === 'live' ? await checkoutStripeClient(env) : getStripeClient(env);
-    if (erpCheckoutMode(env) === 'live' && !input.user_id) throw new Error('Portal user identity is required');
+    const stripe = erpCustomerMode(env) === 'live' ? await customerStripeClient(env) : getStripeClient(env);
+    if (erpCustomerMode(env) === 'live' && !input.user_id) throw new Error('Portal user identity is required');
     const customerData = buildCustomerData(input);
 
     console.log(`Creating Stripe customer for ${input.email}`, {
@@ -135,11 +135,11 @@ export async function createCustomer(env: Env, input: CustomerInput): Promise<st
       companyName: input.company_name,
     });
 
-    const live = erpCheckoutMode(env) === 'live';
+    const live = erpCustomerMode(env) === 'live';
     if (live && customerData.metadata) delete customerData.metadata.createdAt;
     const customer = await stripe.customers.create(customerData,
       live ? {idempotencyKey: 'b2b-customer:' + input.user_id} : undefined);
-    if (erpCheckoutMode(env) === 'live' && (!customer.livemode || !input.user_id || customer.metadata.userId !== input.user_id))
+    if (erpCustomerMode(env) === 'live' && (!customer.livemode || !input.user_id || customer.metadata.userId !== input.user_id))
       throw new Error('Stripe customer did not acknowledge the live portal identity');
 
     console.log(`✅ Created Stripe customer ${customer.id} for user ${input.user_id}`);
@@ -164,8 +164,8 @@ export async function updateCustomer(env: Env, input: CustomerUpdateInput): Prom
     // Validate required fields
     validateRequired(input, ['stripe_customer_id', 'email']);
 
-    const stripe = erpCheckoutMode(env) === 'live' ? await checkoutStripeClient(env) : getStripeClient(env);
-    if (erpCheckoutMode(env) === 'live')
+    const stripe = erpCustomerMode(env) === 'live' ? await customerStripeClient(env) : getStripeClient(env);
+    if (erpCustomerMode(env) === 'live')
       await verifyCheckoutCustomer(stripe, input.stripe_customer_id, input.user_id || '', true);
     const customerData = buildCustomerData(input as CustomerInput);
 
@@ -205,9 +205,9 @@ export async function archiveCustomer(
       throw new Error('stripe_customer_id is required');
     }
 
-    const stripe = erpCheckoutMode(env) === 'live' ? await checkoutStripeClient(env) : getStripeClient(env);
+    const stripe = erpCustomerMode(env) === 'live' ? await customerStripeClient(env) : getStripeClient(env);
 
-    if (erpCheckoutMode(env) === 'live') await verifyCheckoutCustomer(stripe, stripeCustomerId, userId, true);
+    if (erpCustomerMode(env) === 'live') await verifyCheckoutCustomer(stripe, stripeCustomerId, userId, true);
     console.log(`Archiving Stripe customer ${stripeCustomerId} for user ${userId}`);
 
     // Update metadata to mark as deleted
@@ -240,7 +240,7 @@ export async function getOrCreateCustomer(env: Env, input: CustomerInput): Promi
     // Validate required fields
     validateRequired(input, ['email']);
 
-    const stripe = erpCheckoutMode(env) === 'live' ? await checkoutStripeClient(env) : getStripeClient(env);
+    const stripe = erpCustomerMode(env) === 'live' ? await customerStripeClient(env) : getStripeClient(env);
 
     // Search for existing customer by email
     const existingCustomers = await stripe.customers.list({
@@ -250,7 +250,7 @@ export async function getOrCreateCustomer(env: Env, input: CustomerInput): Promi
 
     if (existingCustomers.data.length > 0) {
       const existingCustomer = existingCustomers.data[0];
-      if (erpCheckoutMode(env) === 'live' && (!existingCustomer.livemode || !input.user_id || existingCustomer.metadata.userId !== input.user_id))
+      if (erpCustomerMode(env) === 'live' && (!existingCustomer.livemode || !input.user_id || existingCustomer.metadata.userId !== input.user_id))
         throw new Error('Existing Stripe customer does not belong to this live account');
       console.log(`✅ Found existing Stripe customer ${existingCustomer.id} for ${input.email}`);
 

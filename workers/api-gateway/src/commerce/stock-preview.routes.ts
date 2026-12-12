@@ -1,3 +1,4 @@
+import { erpPreparation } from '@b2b/types';
 import { Hono, type MiddlewareHandler } from 'hono';
 import {
   channelModes,
@@ -77,7 +78,8 @@ routes.post('/operator/erpnext-stock', adminMiddleware, async (c) => {
 });
 
 const channelAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> = async (c, next) => {
-  const preview = c.req.method === 'GET' && erpCataloguePreview(c.env);
+  const preview = (c.req.method === 'GET' && erpCataloguePreview(c.env)) ||
+    (c.req.method === 'POST' && erpPreparation(c.env));
   if ((!erpCheckoutMode(c.env) && !preview) || !c.env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN)
     throw new PreviewError('CHANNEL_STOCK_DISABLED', 404);
   const key = `channel-stock:${c.get('user').userId}`;
@@ -128,7 +130,7 @@ routes.get('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
 });
 
 routes.post('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
-  if (!erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({error: 'CATALOG_DISABLED'}, 404);
+  if (!erpPreparation(c.env) && !erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({error: 'CATALOG_DISABLED'}, 404);
   const body: unknown = await bodyJSON(c.req.raw);
   if (!body || typeof body !== 'object' || Array.isArray(body))
     throw new PreviewError('INVALID_CATALOG_PRODUCT', 422);

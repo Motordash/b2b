@@ -139,6 +139,9 @@ export async function notifyUserVerified(
   data: UserVerifiedNotification
 ): Promise<void> {
   try {
+    data = Object.fromEntries(Object.entries(data).map(([field, value]) => [field,
+      typeof value === 'string' ? value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : value,
+    ])) as unknown as UserVerifiedNotification;
     const message = `
 ✅ <b>User Verified</b>
 
@@ -148,7 +151,7 @@ export async function notifyUserVerified(
 ${data.phone ? `📞 <b>Phone:</b> ${data.phone}` : ''}
 ${data.btwNumber ? `🔖 <b>VAT:</b> ${data.btwNumber}` : ''}
 
-<i>User has been verified and notified via email.</i>
+<i>User verified. Confirmation email queued.</i>
     `.trim();
 
     await callService(env.TELEGRAM_SERVICE, env.SERVICE_SECRET, {

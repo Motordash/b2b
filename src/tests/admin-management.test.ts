@@ -169,6 +169,7 @@ async function catalogScreen(saveStatus = 200) {
   const writes: Record<string, unknown>[] = [];
   const reads: URLSearchParams[] = [];
   request.mockImplementation(async (url: string, options: RequestInit = {}) => {
+    if (url.endsWith('/api/images')) return fetch(url, options);
     if (url.endsWith('/categories'))
       return Response.json({ categories: [{ id: 'components', name: 'Onderdelen' }] });
     if (options.method === 'POST') {
@@ -285,10 +286,9 @@ function photoBrowser() {
   return { send, released };
 }
 
-function signedImage(name: string) {
+function uploadedImage(name: string) {
   return Response.json({
     data: {
-      uploadUrl: 'https://account.r2.cloudflarestorage.com/products/' + name + '?signed',
       publicUrl: 'https://images.example/' + name,
     },
   });
@@ -316,15 +316,15 @@ it('previews a file locally, uploads it on save, and retains existing photos beh
   await screen.get('button[aria-pressed="false"]').trigger('click');
   await screen.get('[name=description]').setValue('A & B\n<important>');
   const pending = pendingResponse();
-  send.mockResolvedValueOnce(signedImage('new.webp')).mockReturnValueOnce(pending.response);
+  send.mockReturnValueOnce(pending.response);
   await screen.get('form').trigger('submit');
   await flushPromises();
-  expect(send).toHaveBeenCalledTimes(2);
-  expect(send.mock.calls[0]?.[1]?.body).not.toContain('private-name');
-  expect(send.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT', body: photo });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(expect.stringMatching(/\/api\/images$/),
+    expect.objectContaining({ method: 'POST', body: photo }));
   expect(screen.get('dialog [type=submit]').attributes('disabled')).toBeDefined();
   expect(writes).toHaveLength(0);
-  pending.complete(new Response(null, { status: 200 }));
+  pending.complete(uploadedImage('new.webp'));
   await flushPromises();
   expect(writes).toEqual([
     {
@@ -350,18 +350,16 @@ it('keeps the form open on a failed upload and retries only the missing photo', 
     ...['first.png', 'second.png'].map((name) => new File(['png'], name, { type: 'image/png' }))
   );
   send
-    .mockResolvedValueOnce(signedImage('first.png'))
-    .mockResolvedValueOnce(new Response())
-    .mockResolvedValueOnce(signedImage('second.png'))
+    .mockResolvedValueOnce(uploadedImage('first.png'))
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
   await screen.get('form').trigger('submit');
   await flushPromises();
   expect(screen.get('dialog [role=alert]').text()).toContain('Uploaden mislukt');
   expect(writes).toHaveLength(0);
-  send.mockResolvedValueOnce(signedImage('retry.png')).mockResolvedValueOnce(new Response());
+  send.mockResolvedValueOnce(uploadedImage('retry.png')).mockResolvedValueOnce(new Response());
   await screen.get('form').trigger('submit');
   await flushPromises();
-  expect(send).toHaveBeenCalledTimes(6);
+  expect(send).toHaveBeenCalledTimes(3);
   expect(writes[0]).toMatchObject({
     image_url: 'https://images.example/first.png',
     images: ['https://images.example/first.png', 'https://images.example/retry.png'],
@@ -550,17 +548,8 @@ it('filters the complete category list and opens an active category with a relat
 
 it('holds the upload indicator until all responses arrive and never presents failed uploads as saved', async () => {
   const waiting = pendingResponse();
-  const upload = vi.spyOn(globalThis, 'fetch').mockImplementation(async (resource, options) => {
-    if (options?.method === 'POST') {
-      const { filename } = JSON.parse(String(options.body));
-      return Response.json({
-        data: {
-          uploadUrl: 'https://account.r2.cloudflarestorage.com/upload/' + filename,
-          publicUrl: 'https://images.example/' + filename,
-        },
-      });
-    }
-    return String(resource).endsWith('first.png')
+  const upload = request.mockImplementation(async (_resource, options) => {
+    return options.body.name === 'first.png'
       ? new Response(null, { status: 503 })
       : waiting.response;
   });
@@ -573,9 +562,9 @@ it('holds the upload indicator until all responses arrive and never presents fai
     Object.defineProperty(input.element, 'files', { value: files });
     await input.trigger('change');
     await flushPromises();
-    expect(upload).toHaveBeenCalledTimes(4);
+    expect(upload).toHaveBeenCalledTimes(2);
     expect(screen.emitted('uploading')).toEqual([[true]]);
-    waiting.complete(new Response(null, { status: 200 }));
+    waiting.complete(uploadedImage('second.png'));
     await flushPromises();
     expect(screen.emitted('uploading')).toEqual([[true], [false]]);
     expect(screen.emitted('update:modelValue')).toBeUndefined();

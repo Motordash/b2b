@@ -1,4 +1,7 @@
 name = "b2b-image-handler"
+# Uploads are handled by the authenticated gateway. Keep the legacy signer private.
+workers_dev = false
+preview_urls = false
 main = "src/index.ts"
 compatibility_date = "2023-10-30"
 

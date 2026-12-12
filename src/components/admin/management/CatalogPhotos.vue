@@ -81,10 +81,7 @@ async function uploadPending() {
       const entry = local.get(src);
       if (entry) {
         // Never use the local filename as a public product identifier.
-        entry.uploaded ??= await uploadImage(
-          entry.file,
-          'product.' + entry.file.type.split('/')[1]
-        );
+        entry.uploaded ??= await uploadImage(entry.file);
         urls.push(entry.uploaded);
       } else {
         urls.push(src);

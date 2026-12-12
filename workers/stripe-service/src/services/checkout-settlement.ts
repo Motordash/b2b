@@ -1,7 +1,7 @@
 import type Stripe from 'stripe';
 import { createDb } from '@b2b/db';
 import { getOrderByStripeInvoiceId, updateOrder } from '@b2b/db/operations';
-import { callCheckoutOrigin, erpCheckoutMode, updatePortalArchive } from '@b2b/types';
+import { callCheckoutOrigin, erpCheckoutMode, erpCustomerMode, updatePortalArchive } from '@b2b/types';
 import type { Env } from '../types';
 import { getStripeClient } from '../utils/stripe.utils';
 import { paidCheckoutTime, refundEventSource, syncInvoiceRefunds } from './checkout-refunds';
@@ -11,6 +11,10 @@ export interface CheckoutInvoiceRef {
   customer: string;
   invoice: string;
   portal?: boolean;
+}
+
+export async function customerStripeClient(env: Env) {
+  return accountClient(env, erpCustomerMode(env));
 }
 
 export async function checkoutStripeClient(env: Env) {

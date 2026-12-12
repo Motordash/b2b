@@ -74,7 +74,9 @@ def erp_credentials(role, directory):
     return {name: {"type": "secret_text", "text": value} for name, value in values.items()}
 
 
-def stage(role,expected,build,git,setup=False,erp_access=None,catalogue=False):
+def stage(role,expected,build,git,setup=False,erp_access=None,catalogue=False,preparation=False):
+    if preparation and (setup or catalogue or role == "maintenance"):
+        raise SystemExit("Preparation requires a closed gateway or Stripe worker")
     if catalogue and (role != "api-gateway" or setup):
         raise SystemExit("Catalogue preview applies only to the gateway")
     if active(role)!=expected: raise SystemExit("Production changed, check the baseline")
@@ -103,7 +105,7 @@ def stage(role,expected,build,git,setup=False,erp_access=None,catalogue=False):
             ERP_CHECKOUT_ORIGIN={"type":"plain_text","text":"https://b2b-erp.motordash.be"})
         if role=="api-gateway":
             assert old["STRIPE_SERVICE"]["service"]=="b2b-stripe-service"
-            if catalogue and not all(env.get(name) for name in (
+            if (catalogue or preparation) and not all(env.get(name) for name in (
                     "ERPNEXT_ACCESS_CLIENT_ID","ERPNEXT_ACCESS_CLIENT_SECRET","ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN")):
                 raise SystemExit("Missing ERP connection")
             env.update(PORTAL_STAGE={"type":"plain_text","text":"catalogue" if catalogue else "preview"},
@@ -115,6 +117,10 @@ def stage(role,expected,build,git,setup=False,erp_access=None,catalogue=False):
                 account=(build/"stripe-account").read_text().strip()
                 assert re.fullmatch("acct_[0-9A-Za-z]+",account)
                 env["ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT"]={"type":"plain_text","text":account}
+    if preparation:
+        env["PORTAL_STAGE"]={"type":"plain_text","text":"preparation"}
+        if role == "api-gateway":
+            env["PRODUCT_IMAGES"]={"type":"r2_bucket","bucket_name":"motordash"}
     if setup:
         if role != "stripe-service" or "ERP_CHECKOUT_LIVE_STRIPE_ACCOUNT" not in env or not (build/"stripe-account").exists():
             raise SystemExit("Pinned Stripe account required")
@@ -160,12 +166,13 @@ def main():
     parser.add_argument("--setup-events",action="store_true",help="Temporary Stripe-only entry point, expires automatically")
     parser.add_argument("--erp-access",type=Path,help="Private directory with scoped production Worker identities")
     parser.add_argument("--catalogue",action="store_true",help="Use the native ERP catalogue with sales disabled")
+    parser.add_argument("--preparation",action="store_true",help="Private catalogue and onboarding, with sales disabled")
     opt=parser.parse_args()
     role=opt.role
     git=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     if opt.action=="stage":
         subprocess.run(["git","diff","--quiet","HEAD","--","workers","src","packages","scripts","index.html"],cwd=ROOT,check=True)
-        return stage(role,opt.expected,opt.build,git,opt.setup_events,opt.erp_access,opt.catalogue)
+        return stage(role,opt.expected,opt.build,git,opt.setup_events,opt.erp_access,opt.catalogue,opt.preparation)
     record=json.loads((opt.build/(role+"-candidate.json")).read_text())
     old,new=record["previous"],record["version"]
     if opt.action=="rollback": old,new=new,old

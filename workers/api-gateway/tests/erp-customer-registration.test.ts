@@ -112,3 +112,31 @@ it('derives profile identity from the authenticated account and sends edits only
   expect((await auth.request('/profile', {headers:{Authorization:'Bearer fixture'}},{...env,ERP_CUSTOMER_PROFILE_EMAILS:email})).status).toBe(401);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it('links a private production registration before welcome mail and the operator notification', async () => {
+  const send = vi.fn();
+  const production = {ENVIRONMENT:'production', PORTAL_STAGE:'preparation', ERP_CHECKOUT_LIVE_ENABLED:'false',
+    ERP_CHECKOUT_ORIGIN:'https://b2b-erp.motordash.be', ERPNEXT_ACCESS_CLIENT_ID:'gateway',
+    ERPNEXT_ACCESS_CLIENT_SECRET:'fixture', EMAIL_QUEUE:{send}};
+  stubs.stripe.mockImplementation(async (_binding, _secret, req) => {
+    if (req.path === '/customers') return {ok:true,data:{success:true,data:{customer_id:'cus_native'}}};
+    if (req.path === '/customers/verify-erp-account') return {ok:true,data:{...req.body,verified:true}};
+    return {ok:true};
+  });
+  const register = vi.fn(async (url, init) => {
+    const body = JSON.parse(init.body);
+    expect(url).toBe(production.ERP_CHECKOUT_ORIGIN+'/checkout/customer');
+    expect(send).not.toHaveBeenCalled();
+    expect(body).toMatchObject({stripe_customer_id:'cus_native',tax_id:profile.btw_number,company_name:profile.company_name});
+    return Response.json({user_id:body.user_id,customer:'ERP',profile:{profile_source:'erpnext',can_edit_company:true}});
+  });
+  vi.stubGlobal('fetch',register);
+  const response = await auth.request('/register',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(profile)}, production);
+  expect(response.status).toBe(200);
+  expect(stubs.createUser.mock.calls[0][1].is_verified).toBe(0);
+  expect(register).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'welcome',email}));
+  expect(stubs.stripe.mock.calls.map(call=>call[2].path)).toEqual([
+    '/customers','/customers/verify-erp-account','/notifications/user/registered']);
+});

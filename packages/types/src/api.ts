@@ -23,6 +23,7 @@ export interface ServiceBinding extends Fetcher {
  * API Gateway environment bindings
  */
 export interface ApiGatewayEnv extends CheckoutOriginEnv {
+  PRODUCT_IMAGES?: R2Bucket;
   ERP_CHECKOUT_ENABLED?: string;
   ERP_PORTAL_ORDERS_ENABLED?: string;
   ERP_CATALOG_ENABLED?: string;

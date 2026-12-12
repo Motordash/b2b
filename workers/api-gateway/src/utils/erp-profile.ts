@@ -1,5 +1,5 @@
 import type { User } from '@b2b/types';
-import { erpCheckoutMode, provisionCheckoutCustomer } from '@b2b/types';
+import { erpCustomerMode, provisionCheckoutCustomer } from '@b2b/types';
 import { callService } from './service-calls';
 import type { Env } from '../types';
 
@@ -8,7 +8,7 @@ export function profileEmails(env: Env) {
 }
 
 export function usesErpProfile(env: Env, email: string, role?: string) {
-  if (erpCheckoutMode(env) === 'live') return !role || role === 'customer';
+  if (erpCustomerMode(env) === 'live') return !role || role === 'customer';
   return profileEmails(env).includes(email);
 }
 
@@ -49,9 +49,9 @@ export async function ensureErpCustomer(env: Env, user: User, operation?: {
 }) {
   const admin = operation?.action === 'admin-read' || operation?.action === 'admin-update';
   if (!isErpCustomerPilot(env, user.email) ||
-      (user.role !== 'customer' && (!admin || erpCheckoutMode(env) === 'live'))) return;
+      (user.role !== 'customer' && (!admin || erpCustomerMode(env) === 'live'))) return;
   if (!user.stripe_customer_id) throw new Error('Stripe customer acknowledgement missing');
-  if (!operation && erpCheckoutMode(env) === 'live') {
+  if (!operation && erpCustomerMode(env) === 'live') {
     const identity = {customer: user.stripe_customer_id, buyer: user.id};
     const verified = await callService<typeof identity, typeof identity & {verified: boolean}>(env.STRIPE_SERVICE,
       env.SERVICE_SECRET, {path: '/customers/verify-erp-account', method: 'POST', body: identity});

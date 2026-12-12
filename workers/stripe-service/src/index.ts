@@ -13,12 +13,12 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { expireCheckoutInvoices } from './services/checkout-expiry';
-import { checkErpConnection, createServiceAuthMiddleware, erpCheckoutMode, erpFeatureEnabled } from '@b2b/types';
+import { checkErpConnection, createServiceAuthMiddleware, erpCheckoutMode, erpCustomerMode, erpFeatureEnabled } from '@b2b/types';
 import type { Env, StripeServiceResponse } from './types';
 import { StripeServiceError } from './types';
 
 // Import services
-import { checkStripeAccount, checkoutStripeClient, verifyCheckoutCustomer } from './services/checkout-settlement';
+import { checkStripeAccount, customerStripeClient, verifyCheckoutCustomer } from './services/checkout-settlement';
 import * as CustomerService from './services/customer.service';
 import * as ProductService from './services/product.service';
 import * as InvoiceService from './services/invoice.service';
@@ -75,11 +75,11 @@ app.get('/checkout/:probe{connections|installation}', createServiceAuthMiddlewar
 
 // Read-only ownership check for an existing D1 identity before its first native ERP registration.
 app.post('/customers/verify-erp-account', async c => {
-  if (erpCheckoutMode(c.env) !== 'live') return c.notFound();
+  if (erpCustomerMode(c.env) !== 'live') return c.notFound();
   try {
     const {customer, buyer} = await c.req.json();
     if (typeof customer !== 'string' || typeof buyer !== 'string') return c.json({verified: false}, 422);
-    await verifyCheckoutCustomer(await checkoutStripeClient(c.env), customer, buyer, true);
+    await verifyCheckoutCustomer(await customerStripeClient(c.env), customer, buyer, true);
     return c.json({customer, buyer, verified: true});
   } catch {
     return c.json({verified: false}, 503);

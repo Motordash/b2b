@@ -101,3 +101,32 @@ test('protected ERP catalogue keeps login, admin roles and the sales lock separa
     for(const method of ['POST','PATCH','DELETE']) assert.equal((await gate.fetch(new Request(origin+path,{method,headers}),vars)).status,503);
   }
 });
+
+test('preparation checks ERP deployment before writes and never opens checkout', async t=>{
+  const gate=await worker('api-gateway/production.mjs');
+  const vars={ENVIRONMENT:'production',ALLOWED_ORIGINS:origin,PORTAL_STAGE:'preparation',
+    PORTAL_PROXY_KEY:'private',ERP_CHECKOUT_LIVE_ENABLED:'false', ERP_CHECKOUT_ORIGIN:'https://b2b-erp.motordash.be',
+    ERPNEXT_ACCESS_CLIENT_ID:'gateway',ERPNEXT_ACCESS_CLIENT_SECRET:'fixture',ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN:'admin'};
+  const write=(path,method='POST',proxy='private')=>gate.fetch(new Request(origin+path,
+    {method,headers:{'X-Portal-Proxy':proxy}}),vars);
+  const ready=t.mock.method(globalThis,'fetch',async()=>Response.json({role:'gateway',mode:'production'}));
+  for (const [path,method] of [['/api/invoices','POST'],['/api/invoices/quote','POST'],
+    ['/api/commerce/operator/channel-stock/TP-1','PATCH'],['/api/products','POST'],['/api/categories/old','DELETE']])
+    assert.equal((await write(path,method)).status,503);
+  assert.equal((await write('/api/images','POST','wrong')).status,503);
+  assert.equal(ready.mock.callCount(),0);
+  assert.equal((await write('/auth/register')).status,503);
+  ready.mock.mockImplementation(async()=>Response.json({role:'gateway',mode:'production',preparation:true}));
+  for (const path of ['/api/images','/api/commerce/operator/catalog','/api/categories'])
+    assert.ok([401,403].includes((await write(path)).status));
+});
+
+test('the protected page stays read-only until both connections are ready', async()=>{
+  const cookie=(await login()).headers.get('Set-Cookie').split(';')[0];
+  const html=async status=>(await send('/admin',{headers:{cookie}}, {...env,
+    GATEWAY:{fetch:async()=>new Response(null,{status})}})).text();
+  const closed=await html(503);
+  assert.match(closed,/data-portal-readonly/);
+  const opened=await html(204);
+  if(opened.includes('Besloten beheer')) assert.doesNotMatch(opened,/data-portal-readonly/);
+});
