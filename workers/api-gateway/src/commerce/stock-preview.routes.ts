@@ -8,6 +8,7 @@ import {
   type ChannelMode,
   erpFeatureEnabled,
   erpCheckoutMode,
+  erpCataloguePreview,
 } from '@b2b/types';
 import type { Env, ContextVariables } from '../types';
 import { adminMiddleware } from '../middleware/auth';
@@ -76,7 +77,8 @@ routes.post('/operator/erpnext-stock', adminMiddleware, async (c) => {
 });
 
 const channelAdmin: MiddlewareHandler<{ Bindings: Env; Variables: ContextVariables }> = async (c, next) => {
-  if (!erpCheckoutMode(c.env) || !c.env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN)
+  const preview = c.req.method === 'GET' && erpCataloguePreview(c.env);
+  if ((!erpCheckoutMode(c.env) && !preview) || !c.env.ERP_CHECKOUT_CHANNEL_ADMIN_TOKEN)
     throw new PreviewError('CHANNEL_STOCK_DISABLED', 404);
   const key = `channel-stock:${c.get('user').userId}`;
   if (!(await c.env.COMMERCE_LIMITER?.limit({ key }))?.success)
@@ -116,7 +118,7 @@ routes.patch('/operator/channel-stock/:item', adminMiddleware, channelAdmin, asy
 });
 
 routes.get('/operator/catalog', adminMiddleware, channelAdmin, async (c) => {
-  if (!erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({error: 'CATALOG_DISABLED'}, 404);
+  if (!erpCataloguePreview(c.env) && !erpFeatureEnabled(c.env, c.env.ERP_CATALOG_ENABLED)) return c.json({error: 'CATALOG_DISABLED'}, 404);
   const filters = c.req.query();
   const result = await requestErpCatalog(c.env, 'catalog_admin_list', {
     q: filters.q ?? '', limit: 30, offset: Number(filters.offset ?? 0),
