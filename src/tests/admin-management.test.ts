@@ -320,8 +320,10 @@ it('previews a file locally, uploads it on save, and retains existing photos beh
   await screen.get('form').trigger('submit');
   await flushPromises();
   expect(send).toHaveBeenCalledTimes(1);
-  expect(request).toHaveBeenCalledWith(expect.stringMatching(/\/api\/images$/),
-    expect.objectContaining({ method: 'POST', body: photo }));
+  expect(request).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/images$/),
+    expect.objectContaining({ method: 'POST', body: photo })
+  );
   expect(screen.get('dialog [type=submit]').attributes('disabled')).toBeDefined();
   expect(writes).toHaveLength(0);
   pending.complete(uploadedImage('new.webp'));
@@ -587,4 +589,29 @@ it('offers retry for an invalid order list instead of showing stale totals or cr
   await flushPromises();
   expect(screen.find('[role="alert"]').exists()).toBe(false);
   expect(screen.get('tbody').text()).toContain('ORDER-1');
+});
+
+it('hides unknown counts, retries loading and marks signup data as unconfirmed', async () => {
+  users.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([
+    {
+      id: 'legacy',
+      email: 'legacy@example.invalid',
+      role: 'customer',
+      profile_source: 'registration',
+    },
+    { id: 'linked', email: 'linked@example.invalid', role: 'customer', profile_source: 'erpnext' },
+  ]);
+  const screen = mountWithPlugins(Users, { stubs: { Teleport: true } });
+  await flushPromises();
+  const firstOption = () => screen.get('.admin-toolbar select option').text();
+  expect(firstOption()).not.toContain('(0)');
+  await screen.get('[role="alert"] button').trigger('click');
+  await flushPromises();
+  expect(firstOption()).toContain('(2)');
+  const rows = screen.findAll('tbody tr');
+  expect(rows[0]!.text()).toContain('ERP link unconfirmed');
+  expect(rows[1]!.text()).not.toContain('ERP link unconfirmed');
+  await rows[0]!.get('button').trigger('click');
+  expect(screen.text()).toContain('Showing registration details.');
+  expect(screen.find('[role="dialog"] button.admin-btn').exists()).toBe(false);
 });

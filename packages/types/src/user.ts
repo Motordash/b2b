@@ -83,7 +83,7 @@ export interface User {
  * This is what the API returns after authentication
  */
 export type UserProfile = Omit<User, 'password_hash'> & {
-  profile_source?: 'erpnext';
+  profile_source?: 'erpnext' | 'registration';
   can_edit_company?: boolean;
 };
 

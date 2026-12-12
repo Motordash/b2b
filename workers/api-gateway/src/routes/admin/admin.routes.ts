@@ -76,7 +76,8 @@ admin.get('/users', async (c) => {
     const search = (url.searchParams.get('search') || '').trim();
     if (search.length > 120) return c.json({code: 'admin/search-too-long'}, 422);
 
-    console.log('🎯 [Admin] Fetching users list, page:', page, 'search:', search);
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 50)
+      return c.json({code: 'admin/invalid-pagination'}, 422);
 
     const db = createDb(c.env.DB);
     const offset = (page - 1) * limit;
@@ -101,12 +102,20 @@ admin.get('/users', async (c) => {
     const result = await getUsers(db, {limit, offset, search, nativeSearch});
     const usersResponse = await Promise.all(result.users.map(async user => {
       const current = native.get(user.id) || user;
-      if (!native.has(user.id) && usesErpProfile(c.env, user.email, user.role))
-        await ensureErpCustomer(c.env, current, {action:'admin-read'});
+      if (!native.has(user.id) && usesErpProfile(c.env, user.email, user.role)) {
+        // A pre-migration account may not have an ERP contact yet. Never provision on a list read.
+        try {
+          await ensureErpCustomer(c.env, current, {action:'admin-read'});
+        } catch {
+          return {...buildUserResponse(user), profile_source: 'registration', can_edit_company: false};
+        }
+      }
       return buildUserResponse(current);
     }));
 
-    console.log('✅ [Admin] Users list fetched:', result.total, 'total users');
+    const registrations = usersResponse.filter(user => user.profile_source === 'registration').length;
+    if (registrations) console.warn('[Admin] ERP profiles not confirmed:', registrations);
+    c.header('Cache-Control', 'private, no-store');
 
     return c.json({
       users: usersResponse,
@@ -117,16 +126,9 @@ admin.get('/users', async (c) => {
         totalPages: Math.ceil(result.total / limit),
       },
     });
-  } catch (error: any) {
-    console.error('❌ [Admin] Error fetching users:', error);
-    return c.json(
-      {
-        error: 'Failed to fetch users',
-        code: 'admin/fetch-users-failed',
-        message: error.message,
-      },
-      500
-    );
+  } catch {
+    console.error('[Admin] User list unavailable');
+    return c.json({code: 'admin/fetch-users-failed'}, 500);
   }
 });
 

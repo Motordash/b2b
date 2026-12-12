@@ -644,18 +644,23 @@ export const useAuthStore = defineStore('auth', () => {
       throw new Error('Access denied: Admin privileges required');
     }
 
-    try {
-      const response = await authenticatedFetch(`${VITE_API_GATEWAY_URL}/admin/users`);
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch users');
+    // authenticatedFetch handles expired sessions. Other errors belong in the user list.
+    const accounts: UserProfile[] = [];
+    let page = 1;
+    const limit = 25;
+    while (true) {
+      const response = await authenticatedFetch(
+        `${VITE_API_GATEWAY_URL}/admin/users?page=${page}&limit=${limit}`
+      );
+      if (!response.ok) throw new Error('admin/fetch-users-failed');
+      const { users, pagination } = await response.json();
+      if (!Array.isArray(users) || pagination?.page !== page || !Number.isInteger(pagination.totalPages)) {
+        throw new Error('admin/invalid-user-list');
       }
-
-      const data = await response.json();
-      return data.users || [];
-    } catch (err: any) {
-      await handleAuthError(err);
-      throw err;
+      accounts.push(...users);
+      if (page >= pagination.totalPages) return accounts;
+      if (!users.length) throw new Error('admin/incomplete-user-list');
+      page++;
     }
   };
 

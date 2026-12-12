@@ -9,12 +9,17 @@
         <label class="admin-label">
           {{ t('management.verification') }}
           <select v-model="verification" class="admin-input">
-            <option value="">{{ t('management.allUsers') }} ({{ allUsers.length }})</option>
+            <option value="">
+              {{ t('management.allUsers')
+              }}<template v-if="!loading && !failed"> ({{ allUsers.length }})</template>
+            </option>
             <option value="unverified">
-              {{ t('management.unverified') }} ({{ unverifiedUsers.length }})
+              {{ t('management.unverified')
+              }}<template v-if="!loading && !failed"> ({{ unverifiedUsers.length }})</template>
             </option>
             <option value="verified">
-              {{ t('management.verified') }} ({{ verifiedUsers.length }})
+              {{ t('management.verified')
+              }}<template v-if="!loading && !failed"> ({{ verifiedUsers.length }})</template>
             </option>
           </select>
         </label>
@@ -106,6 +111,12 @@
               </th>
               <td class="admin-wide">
                 <p class="font-medium text-secondary-900">{{ user.company_name || '—' }}</p>
+                <p
+                  v-if="user.profile_source === 'registration'"
+                  class="mt-1 text-xs text-warning-800"
+                >
+                  {{ t('management.registrationOnly') }}
+                </p>
                 <p v-if="user.btw_number" class="mt-0.5 text-xs text-secondary-600">
                   {{ user.btw_number }}
                   <span
@@ -203,6 +214,12 @@
             {{ t('common.actions.edit') }}
           </button>
         </div>
+        <p
+          v-if="selectedUser.profile_source === 'registration'"
+          class="rounded-lg bg-warning-50 p-3 text-warning-800"
+        >
+          {{ t('management.registrationDetails') }}
+        </p>
         <dl class="grid gap-4 rounded-lg bg-secondary-50 p-4 sm:grid-cols-2">
           <div>
             <dt>{{ t('profile.fields.companyName') }}</dt>

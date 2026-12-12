@@ -303,3 +303,47 @@ it('allows a protected native catalogue without enabling sales or any catalogue 
   await expect(checkoutAvailability(env)).rejects.toThrow();
   expect(api).toHaveBeenCalledTimes(2);
 });
+
+it.each(['preparation', 'erp'])('isolates missing and unavailable contacts on the %s user list', async stage => {
+  const env = {...live, PORTAL_STAGE:stage, ERP_CHECKOUT_LIVE_ENABLED:stage === 'erp' ? 'true':'false'};
+  const account = {role:'customer', email:'old@example.invalid', stripe_customer_id:'cus_fixture',
+    company_name:'Registration', password_hash:'hidden', is_verified:0};
+  mocks.getUsers.mockResolvedValue({users:[
+    {...account,id:buyer}, {...account,id}, {...account,id:'unavailable'},
+    {...account,id:'forbidden'}, {...account,id:'admin',role:'admin'},
+  ], total:5});
+  const api = vi.fn(async (_url, init) => {
+    const {user_id} = JSON.parse(init.body);
+    if (user_id === id) return new Response(null,{status:409});
+    if (user_id === 'forbidden') return Response.json({code:'profile/forbidden'},{status:403});
+    if (user_id === 'unavailable') throw new Error('ERP unavailable');
+    return Response.json({user_id,customer:'ERP',profile:{
+      profile_source:'erpnext',can_edit_company:true,company_name:'Native',
+    }});
+  });
+  vi.stubGlobal('fetch',api);
+  expect((await admin.request('/users',{},env)).status).toBe(403);
+  const response = await admin.request('/users?page=1&limit=25',{headers:{'X-Fixture-Role':'admin'}},env);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  const data = await response.json() as any;
+  expect(data.pagination.total).toBe(5);
+  expect(data.users[0]).toMatchObject({profile_source:'erpnext',company_name:'Native'});
+  for (const user of data.users.slice(1,4)) {
+    expect(user).toMatchObject({profile_source:'registration',company_name:'Registration',can_edit_company:false,is_verified:0});
+  }
+  expect(data.users[4].profile_source).toBeUndefined();
+  expect(JSON.stringify(data)).not.toContain('hidden');
+  expect(api).toHaveBeenCalledTimes(4);
+  for (const [url, init] of api.mock.calls) {
+    expect(url).toBe(origin+'/checkout/customer');
+    expect(JSON.parse(init.body).action).toBe('read');
+  }
+});
+
+it('does not report a database failure as an empty list or leak internal details', async () => {
+  mocks.getUsers.mockRejectedValue(new Error('private database details'));
+  const response = await admin.request('/users',{headers:{'X-Fixture-Role':'admin'}},live);
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({code:'admin/fetch-users-failed'});
+});
