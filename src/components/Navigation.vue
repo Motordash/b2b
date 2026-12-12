@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { onClickOutside, onKeyStroke, useMediaQuery } from '@vueuse/core';
+import { onClickOutside, onKeyStroke, useMediaQuery, useEventBus } from '@vueuse/core';
 import {
   ArrowRightStartOnRectangleIcon,
   Bars3Icon,
@@ -28,6 +28,9 @@ const account = ref<HTMLElement>();
 const accountButton = ref<HTMLButtonElement>();
 const cartButton = ref<HTMLButtonElement>();
 const pane = ref<'account' | 'cart' | 'menu' | null>(null);
+useEventBus('4tparts:open-cart').on(() => {
+  pane.value = 'cart';
+});
 const initials = computed(() =>
   [auth.user?.first_name, auth.user?.last_name]
     .map((value) => value?.trim().charAt(0))

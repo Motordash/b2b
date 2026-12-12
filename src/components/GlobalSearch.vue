@@ -12,6 +12,7 @@ import {
   XMarkIcon,
   Cog6ToothIcon,
 } from '@heroicons/vue/24/outline';
+import { normalizeCode, catalogPage } from './product/quickOrder';
 import { catalogLocation, readCatalog } from './product/catalog';
 import { usePortalLinks } from './portalLinks';
 import { useAuthStore } from '@/stores/auth';
@@ -26,7 +27,6 @@ type Match = {
   image?: string | null;
 };
 const props = defineProps<{ disabled?: boolean }>();
-const api = (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:5174').replace(/\/$/, '');
 const auth = useAuthStore();
 const categories = useCategoryStore();
 const route = useRoute();
@@ -91,13 +91,9 @@ watch([query, open], ([term, visible], [previous], cleanup) => {
   status.value = 'searching';
   const controller = new AbortController();
   const timer = window.setTimeout(async () => {
-    const params = new URLSearchParams({ search: term, limit: '4', offset: '0' });
+    const params = new URLSearchParams({ search: normalizeCode(term), limit: '4', offset: '0' });
     try {
-      const response = await auth.authenticatedFetch(api + '/api/products?' + params, {
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error('Product search failed');
-      const result: { products: Product[] } = await response.json();
+      const result = await catalogPage(auth.authenticatedFetch, params, controller.signal);
       if (controller.signal.aborted) return;
       products.value = result.products.slice(0, 4);
       status.value = 'done';

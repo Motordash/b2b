@@ -4,6 +4,7 @@ import fr from './locales/fr.json';
 import de from './locales/de.json';
 import portal from './portal';
 import account from './account';
+import quick from './quick';
 import catalog from './catalog';
 import admin from './admin';
 
@@ -11,6 +12,7 @@ function ui(locale: keyof typeof portal) {
   return {
     portal: portal[locale],
     catalog: catalog[locale],
+    quick: quick[locale],
     management: admin[locale],
     accountUi: account[locale],
   };

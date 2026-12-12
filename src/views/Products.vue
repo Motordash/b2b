@@ -11,7 +11,21 @@ import {
 } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { MagnifyingGlassIcon, ExclamationCircleIcon } from '@heroicons/vue/24/outline';
+import { useEventBus } from '@vueuse/core';
+import { usePriceFormatter } from '@/utils/price';
+import { useCartStore } from '@/stores/cart';
+import { catalogPage, validQuantity, type Entry } from '@/components/product/quickOrder';
+import { useQuickOrder } from '@/components/product/useQuickOrder';
+import QuickOrderTable from '@/components/product/QuickOrderTable.vue';
+import OrderImport from '@/components/product/OrderImport.vue';
+import {
+  MagnifyingGlassIcon,
+  ExclamationCircleIcon,
+  ClipboardDocumentListIcon,
+  ShoppingCartIcon,
+  CheckCircleIcon,
+  ArrowLeftIcon,
+} from '@heroicons/vue/24/outline';
 import { useAuthStore } from '../stores/auth';
 import { useCategoryStore } from '../stores/categories';
 import ProductCard from '../components/product/ProductCard.vue';
@@ -22,10 +36,11 @@ import {
   catalogParams,
   pageSizes,
   readCatalog,
+  rememberDisplay,
   sortedPage,
   type CatalogState,
 } from '../components/product/catalog';
-import type { ProductListResponse, ProductWithRelations } from '../types/product';
+import type { ProductWithRelations } from '../types/product';
 
 defineOptions({ name: 'Products' });
 
@@ -34,9 +49,40 @@ const categoryStore = useCategoryStore();
 const route = useRoute();
 const router = useRouter();
 const { locale } = useI18n();
-const url =
-  (import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:5174').replace(/\/$/, '') +
-  '/api/products?';
+const importOpen = ref(false);
+const format = usePriceFormatter();
+const cart = useCartStore();
+const openCart = useEventBus('4tparts:open-cart');
+const {
+  draft,
+  reviewing,
+  problemIds,
+  undo,
+  entries,
+  mistakes,
+  review,
+  tooMany,
+  pieces,
+  amount,
+  edit,
+  merge,
+  showReview,
+  add,
+  restore,
+} = useQuickOrder();
+
+const invalidCodes = computed(() =>
+  entries.value
+    .filter((row) => !validQuantity(row.input))
+    .map((row) => row.product.b2b_sku || row.product.name)
+);
+
+function applyImport(rows: Entry[]) {
+  importOpen.value = false;
+  merge(rows);
+  products.value = products.value.map((product) => draft.value.get(product.id)?.product ?? product);
+}
+
 const state = ref(readCatalog(route.query, route.params.categoryId));
 const products = shallowRef<ProductWithRelations[]>([]);
 const total = ref(0);
@@ -49,6 +95,7 @@ const hasFilters = computed(() =>
 );
 
 function update(change: Partial<CatalogState>) {
+  if (change.view || change.size) rememberDisplay(change);
   const presentationOnly = 'view' in change || 'sort' in change;
   const next = {
     ...state.value,
@@ -78,9 +125,11 @@ async function load() {
   loading.value = true;
   failed.value = false;
   try {
-    const response = await auth.authenticatedFetch(url + params, { signal: request.signal });
-    if (!response.ok) throw new Error('Catalogue request failed');
-    const data: ProductListResponse = await response.json();
+    const data = await catalogPage(
+      auth.authenticatedFetch,
+      new URLSearchParams(params),
+      request.signal
+    );
     if (request.signal.aborted) return;
     if (!Array.isArray(data.products) || !Number.isSafeInteger(data.total) || data.total < 0) {
       throw new Error('Invalid catalogue response');
@@ -89,6 +138,10 @@ async function load() {
     if (state.value.page > last) {
       await router.replace(catalogLocation({ ...state.value, page: last }));
       return;
+    }
+    for (const product of data.products) {
+      const selected = draft.value.get(product.id);
+      if (selected) selected.product = product;
     }
     products.value = data.products;
     total.value = data.total;
@@ -116,7 +169,10 @@ watch(
       }
       return;
     }
-    state.value = readCatalog(route.query, route.params.categoryId);
+    const next = readCatalog(route.query, route.params.categoryId);
+    if (next.search !== state.value.search || next.category !== state.value.category)
+      reviewing.value = false;
+    state.value = next;
     if (catalogParams(state.value) !== activeParams) void load();
   },
   { immediate: true }
@@ -146,8 +202,36 @@ onBeforeUnmount(() => pending?.abort());
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="space-y-3 md:space-y-5">
+    <OrderImport
+      v-if="importOpen"
+      :invalid-codes="invalidCodes"
+      @close="importOpen = false"
+      @apply="applyImport"
+    />
+    <header v-if="reviewing" class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <button
+          type="button"
+          class="mb-1 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline"
+          @click="showReview(false)"
+        >
+          <ArrowLeftIcon class="size-4" aria-hidden="true" />{{ $t('catalog.backToResults') }}
+        </button>
+        <h1 class="text-2xl font-semibold tracking-tight">
+          {{ $t('quick.selection') }} <span class="text-secondary-500">({{ entries.length }})</span>
+        </h1>
+      </div>
+      <button
+        v-if="mistakes.length || problemIds"
+        class="min-h-11 rounded-lg border border-secondary-300 bg-white px-3 text-sm font-semibold text-primary-700"
+        @click="showReview(true, !problemIds)"
+      >
+        {{ problemIds ? $t('quick.all') : $t('quick.exceptions', { count: mistakes.length }) }}
+      </button>
+    </header>
     <ProductsHeader
+      v-else
       :state="state"
       :total="total"
       :categories="categories"
@@ -155,10 +239,19 @@ onBeforeUnmount(() => pending?.abort());
       :failed="failed"
       @update="update"
       @reset="reset"
-    />
+    >
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-primary-200 bg-white px-1 text-sm font-semibold text-primary-700 hover:bg-primary-50 min-[395px]:px-3"
+        @click="importOpen = true"
+      >
+        <ClipboardDocumentListIcon class="hidden size-5 min-[395px]:block" aria-hidden="true" />
+        {{ $t('quick.import') }}
+      </button>
+    </ProductsHeader>
 
     <div
-      v-if="categoryStore.error"
+      v-if="categoryStore.error && !reviewing"
       class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-900"
       role="alert"
     >
@@ -173,7 +266,8 @@ onBeforeUnmount(() => pending?.abort());
     </div>
 
     <section :aria-label="$t('navigation.products')" :aria-busy="loading">
-      <div v-if="loading" role="status">
+      <QuickOrderTable v-if="reviewing" :products="review" :draft="draft" reviewing @edit="edit" />
+      <div v-else-if="loading" role="status">
         <span class="sr-only">{{ $t('products.header.loading') }}</span>
         <div
           class="grid gap-4"
@@ -226,26 +320,22 @@ onBeforeUnmount(() => pending?.abort());
           {{ failed ? $t('portal.retry') : $t('portal.allProducts') }}
         </button>
       </div>
-      <div
-        v-else
-        class="grid"
-        :class="
-          state.view === 'grid'
-            ? 'gap-4 min-[530px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-            : 'gap-2'
-        "
-      >
-        <ProductCard
-          v-for="product in results"
-          :key="product.id"
-          :product="product"
-          :list="state.view === 'list'"
-        />
+      <template v-else-if="state.view === 'list'">
+        <div
+          class="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-xs text-secondary-600"
+        >
+          <span>{{ $t('quick.hint') }}</span>
+          <span class="hidden sm:inline">{{ $t('quick.keys') }}</span>
+        </div>
+        <QuickOrderTable :products="results" :draft="draft" :reviewing="false" @edit="edit" />
+      </template>
+      <div v-else class="grid gap-4 min-[530px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ProductCard v-for="product in results" :key="product.id" :product="product" />
       </div>
     </section>
 
     <Pagination
-      v-if="!loading && !failed"
+      v-if="!reviewing && !loading && !failed"
       :page="state.page"
       :page-size="state.size"
       :total="total"
@@ -254,5 +344,81 @@ onBeforeUnmount(() => pending?.abort());
       @change="update({ page: $event })"
       @size-change="update({ size: $event })"
     />
+    <div
+      v-if="entries.length || undo"
+      class="order-tray sticky z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-primary-200 bg-white p-3 text-sm shadow-lg sm:px-5"
+    >
+      <template v-if="entries.length">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1" aria-live="polite">
+          <button
+            type="button"
+            class="min-h-10 font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4"
+            @click="showReview(!reviewing)"
+          >
+            {{
+              reviewing
+                ? $t('catalog.back')
+                : $t('quick.selected', { count: entries.length }, entries.length)
+            }}
+          </button>
+          <span v-if="tooMany" class="font-medium text-danger-700">{{ $t('quick.tooMany') }}</span>
+          <button
+            v-else-if="mistakes.length"
+            type="button"
+            class="min-h-10 font-semibold text-danger-700 underline underline-offset-4"
+            @click="showReview(true, true)"
+          >
+            {{ $t('quick.exceptions', { count: mistakes.length }) }}
+          </button>
+          <div v-else class="ml-auto text-right tabular-nums">
+            <div class="text-lg font-semibold">{{ format(amount) }}</div>
+            <div class="text-xs text-secondary-600">
+              {{ $t('quick.units', { count: pieces }, pieces) }} · {{ $t('quick.exVat') }}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-700 px-5 font-semibold text-white enabled:hover:bg-primary-800 disabled:opacity-50 sm:w-auto"
+          :disabled="tooMany || !!mistakes.length"
+          @click="add"
+        >
+          <ShoppingCartIcon class="size-5" aria-hidden="true" /> {{ $t('productDetail.addToCart') }}
+        </button>
+      </template>
+      <template v-else>
+        <span
+          class="mr-auto inline-flex items-center gap-1.5 font-semibold text-success-700"
+          role="status"
+        >
+          <CheckCircleIcon class="size-5" aria-hidden="true" />
+          <span class="sm:hidden">{{ $t('quick.added') }}</span>
+          <span class="hidden sm:inline">{{ $t('productDetail.addedToCart') }}</span>
+        </span>
+        <button
+          type="button"
+          class="min-h-10 font-medium text-primary-700 underline underline-offset-4"
+          @click="restore"
+        >
+          {{ $t('quick.undo') }}
+        </button>
+        <button
+          type="button"
+          class="min-h-11 w-full rounded-lg bg-primary-700 px-4 font-semibold text-white hover:bg-primary-800 sm:w-auto"
+          @click="openCart.emit()"
+        >
+          {{ $t('navigation.cart') }} · {{ format(cart.subtotal) }}
+        </button>
+      </template>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.order-tray {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+:global(body:has(form[action='/_exit']) .order-tray) {
+  bottom: 2.5rem;
+}
+</style>

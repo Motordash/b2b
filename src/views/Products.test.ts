@@ -16,7 +16,12 @@ vi.mock('../stores/categories', () => ({
 }));
 
 function page(name: string, total = 28) {
-  return new Response(JSON.stringify({ total, products: [{ id: name, name }] }));
+  return new Response(
+    JSON.stringify({
+      total,
+      products: [{ id: name, name, price: 4.5, in_stock: 1, inventory: { stock: 5 } }],
+    })
+  );
 }
 
 async function openCatalogue(path: string) {
@@ -74,7 +79,7 @@ describe('catalogue results', () => {
     expect(request.mock.calls[0]?.[1].signal?.aborted).toBe(true);
     resolveFirst(page('Old'));
     await flushPromises();
-    expect(wrapper.get('article').text()).toBe('Current');
+    expect(wrapper.get('article .details a').text()).toBe('Current');
     wrapper.unmount();
   });
 
@@ -109,7 +114,31 @@ describe('catalogue results', () => {
     expect(wrapper.find('article').exists()).toBe(false);
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
-    expect(wrapper.get('article').text()).toBe('Cable');
+    expect(wrapper.get('article .details a').text()).toBe('Cable');
+    wrapper.unmount();
+  });
+
+  it('keeps entered quantities across pages and corrects an off-page limit before a single add', async () => {
+    request.mockImplementation(async (url) =>
+      page(url.includes('offset=12') ? 'Cable' : 'Sprocket')
+    );
+    const { wrapper, router } = await openCatalogue('/products');
+    const first = 'article .stepper input';
+    await wrapper.get(first).setValue('6');
+    await router.push('/products?page=2');
+    await flushPromises();
+    await wrapper.get(first).setValue('2');
+    expect(wrapper.get('.order-tray > button').attributes('disabled')).toBeDefined();
+    await wrapper.get('.order-tray button.underline').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('article')).toHaveLength(2);
+    expect(wrapper.get('article.invalid').text()).toContain('Sprocket');
+    await wrapper.get('article.invalid input').setValue('5');
+    await wrapper.get('.order-tray > button').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Undo');
+    expect(wrapper.findAll('article')).toHaveLength(1);
+    expect(wrapper.get('article').text()).toContain('2 in cart');
     wrapper.unmount();
   });
 });

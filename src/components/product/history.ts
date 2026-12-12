@@ -54,7 +54,9 @@ export function clearViewed(account: string) {
   }
 }
 
-type Invoice = {
+export type Invoice = {
+  id?: string;
+  invoice_number?: string;
   status: string;
   order_status: string;
   created_at: string;
@@ -68,7 +70,7 @@ export type PreviousOrder = {
   quantity: number;
 };
 
-function canReorder(invoice: Invoice) {
+export function canReorder(invoice: Invoice) {
   return (
     ['confirmed', 'processing', 'shipped', 'delivered'].includes(invoice.order_status) &&
     !['draft', 'void', 'refunded', 'uncollectible'].includes(invoice.status)

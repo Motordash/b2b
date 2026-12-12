@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import type { CartItem, ProductWithRelations } from '../types';
+import { bounds, issue, maxLines, type Entry } from '../components/product/quickOrder';
 import { useAuthStore } from './auth';
 
 // LocalStorage key for cart persistence
@@ -86,6 +87,32 @@ export const useCartStore = defineStore('cart', () => {
     const existing = getItemQuantity(product.id);
     return Math.max(0, limit - existing);
   };
+
+  function orderBounds(product: ProductWithRelations) {
+    return bounds(product, getItemQuantity(product.id), getRemainingQuantity(product));
+  }
+
+  // Check every row against the current cart before changing it. A bulk action must
+  // never silently truncate a quantity or leave half a selection in the cart.
+  function addSelection(entries: Entry[]) {
+    const next = new Map(items.value.map((item) => [item.product_id, item]));
+    if (!entries.length || new Set(entries.map((row) => row.product.id)).size !== entries.length)
+      return false;
+    for (const { product, input } of entries) {
+      if (!input || issue(input, orderBounds(product))) return false;
+      const previous = next.get(product.id);
+      next.set(product.id, {
+        product_id: product.id,
+        product,
+        price: product.price,
+        quantity: (previous?.quantity ?? 0) + Number(input),
+        added_at: previous?.added_at ?? new Date(),
+      });
+    }
+    if (next.size > maxLines) return false;
+    items.value = [...next.values()];
+    return true;
+  }
 
   const enforceLimitOnExisting = (
     existingItem: CartItem | undefined,
@@ -283,6 +310,8 @@ export const useCartStore = defineStore('cart', () => {
     should_show_vat,
     grand_total,
     addItem,
+    addSelection,
+    orderBounds,
     removeItem,
     updateQuantity,
     clearCart,

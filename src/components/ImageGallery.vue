@@ -13,6 +13,7 @@ const props = withDefaults(
     images: string[];
     alt?: string;
     showThumbnails?: boolean;
+    compact?: boolean;
     allowZoom?: boolean;
     initialIndex?: number;
   }>(),
@@ -28,7 +29,7 @@ const selected = computed(() => images.value[index.value]);
 const dialog = ref<HTMLDialogElement>();
 
 watch(
-  () => [props.images, props.initialIndex],
+  [() => JSON.stringify(props.images), () => props.initialIndex],
   () => {
     failed.value.clear();
     index.value = Math.max(0, Math.min(props.initialIndex, images.value.length - 1));
@@ -51,39 +52,42 @@ function onFailure(url: string) {
 </script>
 
 <template>
-  <div class="min-w-0">
+  <div :class="compact ? 'size-12 shrink-0' : 'min-w-0'">
     <div
-      class="relative grid h-[clamp(14rem,58vw,27rem)] place-items-center rounded-xl border border-secondary-200 bg-white p-4"
+      class="relative grid place-items-center border border-secondary-200 bg-white"
+      :class="compact ? 'size-full rounded-lg' : 'h-[clamp(14rem,58vw,27rem)] rounded-xl p-4'"
     >
       <PhotoIcon
         v-if="!selected"
-        class="size-16 text-secondary-300"
+        class="text-secondary-300"
+        :class="compact ? 'size-6' : 'size-16'"
         :aria-label="$t('imageGallery.productImage')"
       />
       <button
         v-else
         type="button"
-        class="absolute inset-3 rounded-lg"
-        :class="{ 'cursor-zoom-in': allowZoom }"
-        :aria-label="allowZoom ? $t('catalog.zoom') : alt"
+        class="absolute rounded-lg"
+        :class="[compact ? 'inset-0.5' : 'inset-3', { 'cursor-zoom-in': allowZoom }]"
+        :aria-label="allowZoom ? $t('catalog.zoom') + (compact ? ' · ' + alt : '') : alt"
         :disabled="!allowZoom"
         @click="dialog?.showModal()"
       >
         <img
           :key="selected"
+          :loading="compact ? 'lazy' : 'eager'"
           :src="selected"
           :alt="alt || $t('imageGallery.productImage')"
           class="size-full object-contain"
           @error="onFailure(($event.target as HTMLImageElement).getAttribute('src') || '')"
         />
         <span
-          v-if="allowZoom"
+          v-if="allowZoom && !compact"
           class="absolute right-0 top-0 grid size-10 place-items-center rounded-lg border border-secondary-200 bg-white/95 text-primary-700"
         >
           <MagnifyingGlassPlusIcon class="size-5" aria-hidden="true" />
         </span>
       </button>
-      <template v-if="images.length > 1">
+      <template v-if="images.length > 1 && !compact">
         <button
           type="button"
           class="image-button left-2"
@@ -103,7 +107,7 @@ function onFailure(url: string) {
       </template>
     </div>
 
-    <div v-if="images.length > 1 && showThumbnails" class="mt-3 flex flex-wrap gap-2">
+    <div v-if="images.length > 1 && showThumbnails && !compact" class="mt-3 flex flex-wrap gap-2">
       <button
         v-for="(image, i) in images"
         :key="image"

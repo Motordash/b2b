@@ -49,9 +49,11 @@ const filters = computed(() => {
 
 <template>
   <div class="space-y-4">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex min-w-0 items-center gap-2.5">
-        <h1 class="text-2xl font-semibold tracking-tight text-secondary-900">
+    <header
+      class="grid grid-cols-2 items-center gap-2 md:flex md:flex-wrap md:justify-between md:gap-3"
+    >
+      <div class="flex min-w-0 items-center gap-2.5 md:mr-auto">
+        <h1 class="text-xl font-semibold tracking-tight text-secondary-900 sm:text-2xl">
           {{ $t('navigation.products') }}
         </h1>
         <span
@@ -63,10 +65,22 @@ const filters = computed(() => {
           <span class="sr-only">{{ $t('products.header.totalProducts', { total }) }}</span>
         </span>
       </div>
-      <div class="flex items-center gap-3">
+      <button
+        type="button"
+        class="row-start-2 flex min-h-11 items-center justify-center gap-2 rounded-lg border border-primary-200 bg-white px-2 text-sm font-semibold text-primary-700 md:hidden"
+        :aria-expanded="expanded"
+        aria-controls="catalog-controls"
+        @click="expanded = !expanded"
+      >
+        <AdjustmentsHorizontalIcon class="size-5 shrink-0" aria-hidden="true" />
+        {{ $t('quick.filters') }}
+        <ChevronRightIcon aria-hidden="true" class="size-4" :class="{ 'rotate-90': expanded }" />
+      </button>
+      <div class="col-start-2 row-start-2 grid md:block"><slot /></div>
+      <div class="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
         <div
           v-if="pages > 1 && !failed"
-          class="hidden items-center gap-1 text-sm tabular-nums text-secondary-600 sm:flex"
+          class="hidden items-center gap-1 text-sm tabular-nums text-secondary-600 md:flex"
         >
           <button
             type="button"
@@ -90,13 +104,13 @@ const filters = computed(() => {
         </div>
         <div class="inline-flex rounded-lg border border-secondary-200 bg-white p-0.5">
           <button
-            v-for="mode in ['grid', 'list'] as const"
+            v-for="mode in ['list', 'grid'] as const"
             :key="mode"
             type="button"
             :aria-pressed="state.view === mode"
             :aria-label="$t('products.header.viewModes.' + mode)"
             :title="$t('products.header.viewModes.' + mode)"
-            class="inline-flex h-9 w-10 items-center justify-center rounded-md"
+            class="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md px-2.5 text-sm font-medium"
             :class="
               state.view === mode
                 ? 'bg-primary-700 text-white'
@@ -109,29 +123,20 @@ const filters = computed(() => {
               class="size-5"
               aria-hidden="true"
             />
+            <span class="hidden lg:inline">{{ $t('quick.' + mode) }}</span>
           </button>
         </div>
       </div>
     </header>
 
-    <div class="rounded-xl border border-secondary-200 bg-white">
-      <button
-        type="button"
-        class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-primary-700 md:hidden"
-        :aria-expanded="expanded"
-        aria-controls="catalog-controls"
-        @click="expanded = !expanded"
-      >
-        <span class="inline-flex items-center gap-2">
-          <AdjustmentsHorizontalIcon class="size-5" aria-hidden="true" />
-          {{ $t('catalog.filtersAndSort') }}
-        </span>
-        <ChevronRightIcon aria-hidden="true" class="size-4" :class="{ 'rotate-90': expanded }" />
-      </button>
+    <div
+      class="rounded-xl border border-secondary-200 bg-white"
+      :class="expanded ? '' : 'hidden md:block'"
+    >
       <div
         id="catalog-controls"
         :class="expanded ? 'grid' : 'hidden'"
-        class="grid-cols-1 items-end gap-3 px-4 pb-4 sm:grid-cols-2 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)] md:pt-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.85fr)_auto_minmax(0,1fr)] lg:gap-5"
+        class="grid-cols-1 items-end gap-3 px-4 pb-4 pt-3 sm:grid-cols-2 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.85fr)_auto_minmax(0,1fr)] lg:gap-5"
       >
         <label class="field">
           {{ $t('products.filters.category') }}
